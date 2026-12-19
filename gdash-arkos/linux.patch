@@ -1,0 +1,124 @@
+--- a/source/audio.c
++++ b/source/audio.c
+@@ -7,8 +7,8 @@
+  */
+ 
+ #define SDL_MAIN_HANDLED
+-#include <SDL2/SDL.h>
+-#include <switch.h>
++#include <SDL.h>
++
+ 
+ #include "audio.h"
+ 
+@@ -49,6 +49,6 @@
+   if (!s_inited || !pcm || n_shorts <= 0)
+     return;
+   while (SDL_GetQueuedAudioSize(s_dev) > s_queue_cap)
+-    svcSleepThread(500000ull); // 0.5 ms
++    SDL_Delay(1);
+   SDL_QueueAudio(s_dev, pcm, (Uint32)n_shorts * 2u);
+ }
+--- a/source/config.c
++++ b/source/config.c
+@@ -10,7 +10,7 @@
+ #include <stdio.h>
+ #include <string.h>
+ #include <ctype.h>
+-#include <switch.h>
++
+ 
+ #include "config.h"
+ 
+@@ -23,8 +23,8 @@
+ Config config;
+ 
+ // actual screen size that is in use right now
+-int screen_width = 1280;
+-int screen_height = 720;
++int screen_width = 640;
++int screen_height = 480;
+ 
+ static inline void parse_var(const char *name, const char *value) {
+   #define CONFIG_VAR_INT(var) if (!strcmp(name, #var)) { config.var = atoi(value); return; }
+@@ -83,30 +83,10 @@
+ // Two-letter code for Cocos2dxHelper.getCurrentLanguage; the game only
+ // switches its few localized strings on it. Follows the console language.
+ const char *config_lang_iso2(void) {
+-  u64 lcode = 0;
+-  SetLanguage sl = SetLanguage_ENUS;
+-  if (R_SUCCEEDED(setInitialize())) {
+-    if (R_SUCCEEDED(setGetSystemLanguage(&lcode)))
+-      setMakeLanguage(lcode, &sl);
+-    setExit();
+-  }
+-  switch (sl) {
+-    case SetLanguage_FR:
+-    case SetLanguage_FRCA:  return "fr";
+-    case SetLanguage_DE:    return "de";
+-    case SetLanguage_IT:    return "it";
+-    case SetLanguage_ES:
+-    case SetLanguage_ES419: return "es";
+-    case SetLanguage_NL:    return "nl";
+-    case SetLanguage_PT:
+-    case SetLanguage_PTBR:  return "pt";
+-    case SetLanguage_RU:    return "ru";
+-    case SetLanguage_JA:    return "ja";
+-    case SetLanguage_KO:    return "ko";
+-    case SetLanguage_ZHCN:
+-    case SetLanguage_ZHHANS:
+-    case SetLanguage_ZHTW:
+-    case SetLanguage_ZHHANT:return "zh";
+-    default:                return "en";
+-  }
++  static char code[3];
++  const char *locale = getenv("LC_ALL");
++  if (!locale || !*locale) locale = getenv("LC_MESSAGES");
++  if (!locale || !*locale) locale = getenv("LANG");
++  if (!locale || !islower((unsigned char)locale[0]) || !islower((unsigned char)locale[1])) return "en";
++  code[0]=locale[0]; code[1]=locale[1]; return code;
+ }
+--- a/source/paths.c
++++ b/source/paths.c
+@@ -15,32 +15,16 @@
+ static char s_config[288], s_ca_bundle[288];
+ static char s_so_game[288], s_so_fmod[288];
+ 
+-// strip a "device:" prefix and the trailing "/<file>" component
+-static void dir_of(const char *in, char *out, size_t n) {
+-  const char *colon = strchr(in, ':');
+-  snprintf(out, n, "%s", colon ? colon + 1 : in);
+-  char *slash = strrchr(out, '/');
+-  if (slash)
+-    *slash = '\0';
+-}
+-
++/* ArkOS may start us from EmulationStation, PortMaster, or a shell. */
+ void paths_init(const char *argv0) {
+-  s_base[0] = '\0';
+-  if (argv0 && argv0[0])
+-    dir_of(argv0, s_base, sizeof s_base);
+-  if (!s_base[0]) {
+-    char cwd[256];
+-    if (getcwd(cwd, sizeof cwd)) {
+-      const char *colon = strchr(cwd, ':');
+-      snprintf(s_base, sizeof s_base, "%s", colon ? colon + 1 : cwd);
+-    }
+-  }
+-  if (!s_base[0])
+-    snprintf(s_base, sizeof s_base, "/switch/gdash");
+-  if (s_base[0] != '/') { // cocos only treats '/'-rooted paths as filesystem paths
+-    char tmp[256];
+-    snprintf(tmp, sizeof tmp, "/%s", s_base);
+-    snprintf(s_base, sizeof s_base, "%s", tmp);
++  (void)argv0;
++  ssize_t n = readlink("/proc/self/exe", s_base, sizeof s_base - 1);
++  if (n > 0 && (size_t)n < sizeof s_base - 1) {
++    s_base[n] = 0;
++    char *slash = strrchr(s_base, '/');
++    if (slash) slash[slash == s_base] = 0;
++  } else if (!getcwd(s_base, sizeof s_base)) {
++    snprintf(s_base,sizeof s_base,".");
+   }
+   snprintf(s_assets,       sizeof s_assets,       "%s/assets", s_base);
+   snprintf(s_assets_slash, sizeof s_assets_slash, "%s/assets/", s_base);
