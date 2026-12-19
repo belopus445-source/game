@@ -9,8 +9,9 @@ static const int stage[][3]={{36,318,155},{452,275,148},{235,378,120},{0,427,640
 static int gravity;
 static float clamp(float x,float lo,float hi){return x<lo?lo:x>hi?hi:x;}
 static void link_points(Body *b,int i,int j){Point a=b->p[i],c=b->p[j];b->links[b->l++]=(Link){i,j,hypotf(a.x-c.x,a.y-c.y)};}
+static const int dummy[][3]={{0,-27,9},{0,-12,6},{0,8,7},{-14,-3,5},{-22,9,5},{14,-3,5},{22,9,5},{-8,24,6},{-11,41,6},{8,24,6},{11,41,6}};
 static int spawn(int kind,float x,float y){
- static const int dummy[][3]={{0,-27,9},{0,-12,6},{0,8,7},{-14,-3,5},{-22,9,5},{14,-3,5},{22,9,5},{-8,24,6},{-11,41,6},{8,24,6},{11,41,6}},crate[][3]={{-9,-9,10},{9,-9,10},{9,9,10},{-9,9,10},{0,0,10}},orb[][3]={{0,0,13}};
+ static const int crate[][3]={{-9,-9,10},{9,-9,10},{9,9,10},{-9,9,10},{0,0,10}},orb[][3]={{0,0,13}};
  static const int joints[][2]={{0,1},{1,2},{1,3},{3,4},{1,5},{5,6},{2,7},{7,8},{2,9},{9,10},{0,2}};
  for(int i=0;i<32;i++)if(!bodies[i].n){Body *b=&bodies[i];*b=(Body){.kind=kind,.n=kind==0?11:kind==1?5:1,.pin=-1};const int (*v)[3]=kind==0?dummy:kind==1?crate:orb;
  for(int k=0;k<b->n;k++){float a=x+v[k][0],c=y+v[k][1];b->p[k]=(Point){a,c,a,c,v[k][2]};}
@@ -18,8 +19,23 @@ static int spawn(int kind,float x,float y){
  if(kind==1)for(int k=1;k<5;k++)for(int j=0;j<k;j++)link_points(b,k,j);
  return i;}return -1;
 }
+/* Shape-matching muscles: correct relative pose, never move the centre of mass. */
+static void balance(Body *b,float phase){
+ float mx=0,my=0,tx=0,ty=0,wave=sinf(phase),gain=.075f;
+ float x[11],y[11];
+ for(int j=0;j<11;j++){
+  x[j]=dummy[j][0]+(j<3?wave*1.2f:0);
+  y[j]=dummy[j][1]+((j==4||j==6)?wave*(j==4?3:-3):0);
+  mx+=b->p[j].x;my+=b->p[j].y;tx+=x[j];ty+=y[j];
+  if(held==b->p+j||b->pin==j)gain=.026f;
+ }
+ mx=(mx-tx)/11;my=(my-ty)/11;
+ for(int j=0;j<11;j++){b->p[j].x+=(mx+x[j]-b->p[j].x)*gain;b->p[j].y+=(my+y[j]-b->p[j].y)*gain;}
+}
 static void tick(void){
  for(int i=0;i<32;i++)for(int j=0;j<bodies[i].n;j++){Point *p=&bodies[i].p[j];float vx=clamp((p->x-p->ox)*.996f,-12,12),vy=clamp((p->y-p->oy)*.996f,-12,12);p->ox=p->x;p->oy=p->y;p->x+=vx;p->y+=vy+(float[]){.19f,.045f,0}[gravity];}
+ static unsigned ticks; ticks++;
+ for(int i=0;i<32;i++)if(bodies[i].n&&!bodies[i].kind)balance(bodies+i,(ticks%36000)*.045f+i);
  for(int pass=0;pass<4;pass++){
  int head[15][20],next[352];memset(head,-1,sizeof head);
  for(int i=0;i<32;i++){Body *b=bodies+i;if(!b->n)continue;
