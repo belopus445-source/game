@@ -1,5 +1,5 @@
 #!/bin/bash
-cd "$(dirname "$0")/shiftlab" || exit 1
+shiftlab_dir="$(cd "$(dirname "$0")/shiftlab" && pwd)" || exit 1
 for controlfolder in /opt/system/Tools/PortMaster /opt/tools/PortMaster /roms/ports/PortMaster /roms2/ports/PortMaster; do
  if [[ -f "$controlfolder/control.txt" ]]; then
   source "$controlfolder/control.txt"
@@ -8,4 +8,7 @@ for controlfolder in /opt/system/Tools/PortMaster /opt/tools/PortMaster /roms/po
   break
  fi
 done
-exec python3 main.py >shiftlab.log 2>&1
+cd "$shiftlab_dir" || exit 1
+exec >shiftlab.log 2>&1
+[[ -x ./shiftlab ]] || chmod +x ./shiftlab || exit 1
+exec ./shiftlab
