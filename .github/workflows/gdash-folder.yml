@@ -1,0 +1,31 @@
+name: Complete GD folder for Tools
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/gdash-folder.yml']
+permissions:
+  contents: read
+jobs:
+  pack:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Prepare original ARM64 game with all assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download"
+          curl -fsSL --retry 3 "$url/gd-arkos-v0.3/Geometry-Dash-ARM64.zip" -o wrapper.zip
+          curl -fsSL --retry 3 "$url/gdapk/APK._geometry-dash_v.2.2.145_.androidapplications.store._2.apk" -o game.apk
+          echo '38aaddee19729e64f49b30e2c5fb7ce2846bd00b941f1acc79886372e262524b  game.apk' | sha256sum -c
+          unzip -q wrapper.zip -d bundle
+          data=bundle/gdash/data; mkdir -p "$data"
+          unzip -q game.apk 'assets/*' -d "$data"
+          unzip -jq game.apk lib/arm64-v8a/libcocos2dcpp.so lib/arm64-v8a/libfmod.so -d "$data"
+          test -s "$data/assets/GJ_GameSheet.plist"; test -s bundle/gdash/gd-load
+          test ! -e bundle/gdash/save
+          touch "$data/.complete"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Geometry-Dash-Tools-Full
+          path: bundle/
+          include-hidden-files: true
