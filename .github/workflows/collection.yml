@@ -1,0 +1,21 @@
+name: Build offline Tools collection
+on:
+  workflow_dispatch:
+  push:
+    paths: ['collection/**', '.github/workflows/collection.yml']
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: ubuntu-22.04-arm
+    container: ubuntu:20.04
+    steps:
+      - run: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git curl ca-certificates gcc libc6-dev libsdl2-dev zip unzip binutils
+      - uses: actions/checkout@v4
+      - run: bash collection/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Game-Library-Tools
+          path: build/collection/
+          include-hidden-files: true
+          compression-level: 1

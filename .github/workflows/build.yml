@@ -1,0 +1,27 @@
+name: ArkOS ARM64
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libsdl2-dev zip
+      - run: cc -I/usr/include/SDL2 tests/blocks.c -lm -ldl -o /tmp/test-blocks && /tmp/test-blocks
+      - run: pip install --target "$RUNNER_TEMP/toolchain" ziglang==0.13.0
+      # Distribution SDL_config.h includes host multiarch files. Cross-build
+      # with the portable upstream headers instead.
+      - uses: actions/checkout@v4
+        with:
+          repository: libsdl-org/SDL
+          ref: release-2.0.12
+          path: build/SDL
+      - run: export SDL2_INCLUDE="$PWD/build/SDL/include"; ZIG="$RUNNER_TEMP/toolchain/ziglang/zig" ./gdash-arkos/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gdash-arkos-platform-dev
+          path: build/gdash-arkos/libgdash-platform.a
+      - run: export SDL2_INCLUDE="$PWD/build/SDL/include"; ZIG="$RUNNER_TEMP/toolchain/ziglang/zig" ./build.sh && unzip -t Shift-Lab-R36S.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Shift-Lab-R36S
+          path: Shift-Lab-R36S.zip

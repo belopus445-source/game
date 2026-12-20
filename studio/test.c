@@ -1,0 +1,3 @@
+#include <assert.h>
+#include "core.h"
+int main(void){cube();V before=m.p[4];assert(extrude(1)&&m.nv==12&&m.nf==10);assert(m.p[8].y>before.y);assert(store());Mesh saved=m;cube();assert(load()&&m.nf==10&&len(sub(saved.p[8],m.p[8]))<.0001f);m=undo;assert(m.nv==8);spawn3(2,vec(-2,6,0));spawn3(1,vec(1,4,1));spawn3(0,vec(1,6,1));V anchor=balls[0].p;for(int i=0;i<600;i++)step();assert(len(sub(anchor,balls[0].p))==0);for(int i=0;i<nb;i++)assert(isfinite(balls[i].p.x)&&balls[i].p.y>=balls[i].r-.001);for(int i=0;i<nl;i++)assert(fabsf(len(sub(balls[links[i].a].p,balls[links[i].b].p))-links[i].d)<.02);return 0;}

@@ -1,0 +1,83 @@
+name: Subway Surfers ArkOS input compatibility
+on:
+  workflow_dispatch:
+  push:
+    paths: ['subway-arkos/**', 'gdash-arkos/runtime/**', '.github/workflows/subway.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download ssapk -p com.kiloo.subwaysurf_99334.apk -O "$RUNNER_TEMP/game.apk"
+      - run: |
+          echo "94f79e8abf1fc1de68644c9625db5bf57fb2cef5a0d6ae12206cea8618eed814  $RUNNER_TEMP/game.apk" | sha256sum -c
+          python3 subway-arkos/probe.py "$RUNNER_TEMP/game.apk" | tee "$RUNNER_TEMP/report.txt"
+          cat "$RUNNER_TEMP/report.txt" >> "$GITHUB_STEP_SUMMARY"
+          grep -E "lib(unity|il2cpp|main)\.so|^Unity version" "$RUNNER_TEMP/report.txt" | while read -r line; do echo "::notice::$line"; done
+          while read -r line; do echo "::notice::$line"; done < "$RUNNER_TEMP/report.txt"
+  load-arm64:
+    runs-on: ubuntu-22.04-arm
+    needs: inspect
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y libsdl2-dev libgles2-mesa-dev libavformat-dev libavcodec-dev libavutil-dev xvfb xauth gdb libgl1-mesa-dri
+      - run: CC=clang CXX=clang++ cmake -S gdash-arkos/runtime -B build/runtime -G Ninja -DCMAKE_BUILD_TYPE=Release -DSUBWAY_MEDIA=ON && cmake --build build/runtime -j3
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download ssapk -p com.kiloo.subwaysurf_99334.apk -O "$RUNNER_TEMP/game.apk"
+      - run: |
+          echo "94f79e8abf1fc1de68644c9625db5bf57fb2cef5a0d6ae12206cea8618eed814  $RUNNER_TEMP/game.apk" | sha256sum -c
+          mkdir "$RUNNER_TEMP/ss"
+          unzip -jq "$RUNNER_TEMP/game.apk" 'lib/arm64-v8a/*.so' -d "$RUNNER_TEMP/ss"
+          unzip -q "$RUNNER_TEMP/game.apk" "assets/*" -d "$RUNNER_TEMP/ss"
+          c++ -std=c++17 subway-arkos/test-assets.cpp -o "$RUNNER_TEMP/test-assets"
+          "$RUNNER_TEMP/test-assets" "$RUNNER_TEMP/ss/assets"
+          python3 -c 'import wave,sys; w=wave.open(sys.argv[1],"wb"); w.setparams((1,2,8000,0,"NONE",""));w.writeframes(bytes(16000));w.close()' "$RUNNER_TEMP/tone.wav"
+          c++ -std=c++17 subway-arkos/test-media.cpp -lavformat -lavcodec -lavutil -o "$RUNNER_TEMP/test-media" && "$RUNNER_TEMP/test-media" "$RUNNER_TEMP/tone.wav"
+          for so in libunity.so libil2cpp.so; do nm -D --undefined-only "$RUNNER_TEMP/ss/$so" | awk '$1=="U" {sub(/@.*/,"",$2);print $2}' | sort -u > "$RUNNER_TEMP/ss/$so.imports"; done
+          echo "::notice::Unity NDK media imports: $(nm -D --undefined-only "$RUNNER_TEMP/ss/libunity.so" | awk '$2 ~ /^AMedia/ {print $2}' | xargs)"
+          set -o pipefail
+          timeout 30 build/runtime/gd-load --subway-libs "$RUNNER_TEMP/ss" 2>&1 | tee "$RUNNER_TEMP/ss.log" || { echo "::notice::$(grep -F MISSING "$RUNNER_TEMP/ss.log" | cut -d' ' -f2 | xargs | head -c 9000)"; echo "::error::$(tail -c 900 "$RUNNER_TEMP/ss.log" | tr '\n' ' ')"; exit 1; }
+      - name: Initialize Unity JNI and verify native method registration
+        run: |
+          set -o pipefail
+          timeout 30 build/runtime/gd-load --subway-jni "$RUNNER_TEMP/ss" 2>&1 | tee "$RUNNER_TEMP/ss-jni.log" || { echo "::error::$(tail -c 900 "$RUNNER_TEMP/ss-jni.log" | tr '\n' ' ')"; exit 1; }
+          echo "::notice::$(grep -E 'Registered native|JNI .* (nativeRender|nativeRecreateGfxState|initJni|nativeUnitySendMessage|nativeResume|nativeFocusChanged)' "$RUNNER_TEMP/ss-jni.log" | tr '\n' ';')"
+      - name: Verify Android-window to SDL/GLES3 presentation (not a game frame)
+        run: LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEO_X11_FORCE_EGL=1 xvfb-run -a build/runtime/gd-load --subway-display-test .
+      - name: Verify IL2CPP signal mask ABI
+        run: c++ -std=c++17 -pthread gdash-arkos/runtime/signals.cpp subway-arkos/test-sigmask.cpp -o "$RUNNER_TEMP/test-sigmask" && "$RUNNER_TEMP/test-sigmask"
+      - name: Diagnose optional Firebase module loading separately from player startup
+        run: |
+          if ! timeout -k 2 15 build/runtime/gd-load --subway-plugins "$RUNNER_TEMP/ss" > "$RUNNER_TEMP/plugins.log" 2>&1; then
+            echo "::warning::$(tail -c 600 "$RUNNER_TEMP/plugins.log" | tr '\n' ' ')"
+          fi
+      - name: Exercise original player lifecycle (experimental, not a release)
+        env:
+          SS_CAPTURE_STALL: 1
+          LIBGL_ALWAYS_SOFTWARE: 1
+          SDL_VIDEO_X11_FORCE_EGL: 1
+        run: |
+          set -o pipefail
+          ulimit -c 0
+          ulimit -f 16384
+          if ! xvfb-run -a timeout -k 3s 60s gdb -q -batch -return-child-result -x subway-arkos/player-debug.gdb --args build/runtime/gd-load --subway-player "$RUNNER_TEMP/ss" > "$RUNNER_TEMP/player.log" 2>&1; then
+            echo "::notice::$(grep -E '^JNI com/unity3d/player/UnityPlayer |^SDL surface' "$RUNNER_TEMP/player.log" | cut -c5- | sed 's@com/unity3d/player/UnityPlayer @@' | tail -c 3200 | tr '\n' ';')"
+            echo "::notice::$(grep '^STACK ' "$RUNNER_TEMP/player.log" | tail -c 2600 | tr '\n' ';')"
+            echo "::notice::$(grep -E '^Event:' "$RUNNER_TEMP/player.log" | tail -20 | tr '\n' ';')"
+            echo "::notice::$(grep -E '^JNI lookup' "$RUNNER_TEMP/player.log" | tail -40 | tr '\n' ';')"
+            echo "::notice::$(grep -E '^JNI ' "$RUNNER_TEMP/ss-jni.log" | grep -v UnityPlayer | tail -24 | tr '\n' ';')"
+            echo "::notice::$(grep 'context fallback' "$RUNNER_TEMP/player.log" | tail -24 | tr '\n' ';')"
+            echo "::error::$(grep -vE '^\[New Thread|context fallback|^JNI |^dlsym gl|^dlsym il2cpp_| GL_(OES|EXT|ANGLE)|^\[Thread' "$RUNNER_TEMP/player.log" | tail -c 2800 | tr '\n' ';')"
+            exit 1
+          fi
+          grep -q '120 render calls returned' "$RUNNER_TEMP/player.log"

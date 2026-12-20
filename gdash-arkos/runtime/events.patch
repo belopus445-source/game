@@ -1,0 +1,120 @@
+--- a/source/jni_fake.c
++++ b/source/jni_fake.c
+@@ -276,7 +276,7 @@
+ // method/field ID pool
+ // ---------------------------------------------------------------------------
+ 
+-#define MAX_IDS 192
++#define MAX_IDS 2048
+ static FakeID id_pool[MAX_IDS];
+ static int id_count = 0;
+ static pthread_mutex_t id_lock = PTHREAD_MUTEX_INITIALIZER; // FMOD threads and the GL thread both resolve IDs
+@@ -403,6 +403,9 @@
+ }
+ 
+ extern int ss_context_object(void*,const char*,const char*,void**,va_list*) __attribute__((weak));
++extern int ss_event_void(void*,const char*,va_list*) __attribute__((weak));
++extern int ss_event_num(void*,const char*,long long*) __attribute__((weak));
++extern int ss_new_object(void*,const char*,va_list*,void**) __attribute__((weak));
+ static void *call_object(void* obj,const char *name,const char* sig, va_list va) {
+   void* result=NULL;
+   if(ss_context_object && ss_context_object(obj,name,sig,&result,&va))return result;
+@@ -577,11 +580,11 @@
+ }
+ 
+ static void j_CallVoidMethodV(void *env, void *obj, FakeID *id, va_list va) {
+-  (void)env; (void)obj; call_void(id->name, id->sig, va);
++  (void)env; (void)obj; if(!ss_event_void || !ss_event_void(obj,id->name,&va)) call_void(id->name,id->sig,va);
+ }
+ static void j_CallVoidMethod(void *env, void *obj, FakeID *id, ...) {
+   va_list va; va_start(va, id);
+-  call_void(id->name, id->sig, va);
++  if(!ss_event_void || !ss_event_void(obj,id->name,&va)) call_void(id->name,id->sig,va);
+   va_end(va);
+ }
+ 
+@@ -595,11 +598,11 @@
+ }
+ 
+ static int64_t j_CallLongMethodV(void *env, void *obj, FakeID *id, va_list va) {
+-  (void)env; (void)obj; return call_long(id->name, va);
++  (void)env; (void)obj; long long num;return ss_event_num && ss_event_num(obj,id->name,&num)?num:call_long(id->name,va);
+ }
+ static int64_t j_CallLongMethod(void *env, void *obj, FakeID *id, ...) {
+   va_list va; va_start(va, id);
+-  int64_t r = call_long(id->name, va);
++  long long num; int64_t r=ss_event_num && ss_event_num(obj,id->name,&num)?num:call_long(id->name,va);
+   va_end(va); return r;
+ }
+ 
+@@ -640,11 +643,11 @@
+   va_end(va); return r;
+ }
+ static void j_CallStaticVoidMethodV(void *env, void *cls, FakeID *id, va_list va) {
+-  (void)env; (void)cls; call_void(id->name, id->sig, va);
++  (void)env; (void)cls; if(!ss_event_void || !ss_event_void(cls,id->name,&va)) call_void(id->name,id->sig,va);
+ }
+ static void j_CallStaticVoidMethod(void *env, void *cls, FakeID *id, ...) {
+   va_list va; va_start(va, id);
+-  call_void(id->name, id->sig, va);
++  if(!ss_event_void || !ss_event_void(cls,id->name,&va)) call_void(id->name,id->sig,va);
+   va_end(va);
+ }
+ static juint j_CallStaticIntMethodV(void *env, void *cls, FakeID *id, va_list va) {
+@@ -656,11 +659,11 @@
+   va_end(va); return r;
+ }
+ static int64_t j_CallStaticLongMethodV(void *env, void *cls, FakeID *id, va_list va) {
+-  (void)env; (void)cls; return call_long(id->name, va);
++  (void)env; (void)cls; long long num;return ss_event_num && ss_event_num(cls,id->name,&num)?num:call_long(id->name,va);
+ }
+ static int64_t j_CallStaticLongMethod(void *env, void *cls, FakeID *id, ...) {
+   va_list va; va_start(va, id);
+-  int64_t r = call_long(id->name, va);
++  long long num; int64_t r=ss_event_num && ss_event_num(cls,id->name,&num)?num:call_long(id->name,va);
+   va_end(va); return r;
+ }
+ static float j_CallStaticFloatMethodV(void *env, void *cls, FakeID *id, va_list va) {
+@@ -687,7 +690,7 @@
+   (void)env; return get_object_field(id->name);
+ }
+ static juint j_GetIntField(void *env, void *obj, FakeID *id) {
+-  (void)env; (void)obj; return get_static_int_field(id->name);
++  (void)env; (void)obj; long long num;return ss_event_num && ss_event_num(obj,id->name,&num)?(int)num:get_static_int_field(id->name);
+ }
+ static juint j_GetBooleanField(void *env, void *obj, FakeID *id) {
+   (void)env; (void)obj; (void)id; return 0;
+@@ -747,6 +750,9 @@
+   if (a && a->tag == TAG_OBJARR && idx >= 0 && idx < a->len)
+     return a->items[idx];
+   return jni_make_string("");
++}
++static void j_SetObjectArrayElement(void *env,void *arr,int idx,void *item){
++  FakeObjArray *a=arr;(void)env;if(a && a->tag==TAG_OBJARR && idx>=0 && idx<a->len)a->items[idx]=item;
+ }
+ static void *j_NewObjectArray(void *env, int len, void *cls, void *init) {
+   (void)env; (void)cls;
+@@ -825,12 +831,10 @@
+ // NewObject family: hand out a plain fake object (method calls on it
+ // dispatch by name like everything else)
+ static void *j_NewObject(void *env, void *cls, void *mid, ...) {
+-  (void)env; (void)cls; (void)mid;
+-  return jni_make_object("new");
++  void* obj; va_list va;va_start(va,mid);int ok=ss_new_object && mid && ss_new_object(cls,((FakeID*)mid)->sig,&va,&obj);va_end(va);return ok?obj:jni_make_object("new");
+ }
+ static void *j_NewObjectV(void *env, void *cls, void *mid, va_list va) {
+-  (void)env; (void)cls; (void)mid; (void)va;
+-  return jni_make_object("new");
++  void* obj;return ss_new_object && mid && ss_new_object(cls,((FakeID*)mid)->sig,&va,&obj)?obj:jni_make_object("new");
+ }
+ 
+ // --- misc --------------------------------------------------------------------
+@@ -944,7 +948,7 @@
+   env_table[171] = (void *)j_GetArrayLength;
+   env_table[172] = (void *)j_NewObjectArray;
+   env_table[173] = (void *)j_GetObjectArrayElement;
+-  env_table[174] = (void *)j_ret0_3;         // SetObjectArrayElement (unused)
++  env_table[174] = (void *)j_SetObjectArrayElement;         // SetObjectArrayElement (unused)
+   env_table[175] = (void *)j_NewPrimArray1;  // NewBooleanArray
+   env_table[176] = (void *)j_NewPrimArray1;  // NewByteArray
+   env_table[177] = (void *)j_NewPrimArray2;  // NewCharArray

@@ -1,0 +1,74 @@
+name: GD Android linker on Linux ARM64
+on:
+  workflow_dispatch:
+  push:
+    paths: ['gdash-arkos/runtime/**', '.github/workflows/gdash-runtime.yml']
+permissions:
+  contents: read
+jobs:
+  load:
+    runs-on: ubuntu-22.04-arm
+    container:
+      image: ubuntu:20.04
+      env:
+        DEBIAN_FRONTEND: noninteractive
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: apt-get update -qq && apt-get install -y --no-install-recommends git ca-certificates curl python3 clang-12 build-essential cmake ninja-build zlib1g-dev libsdl2-dev libgles2-mesa-dev libgl1-mesa-dri xvfb xauth unzip zip gdb strace
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: CC=clang-12 CXX=clang++-12 cmake -S gdash-arkos/runtime -B build/runtime -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - run: |
+          set -o pipefail
+          cmake --build build/runtime -j 3 2>&1 | tee "$RUNNER_TEMP/cc.log" || { echo "::error::$(grep -Ei 'error:|undefined reference' "$RUNNER_TEMP/cc.log" | head -8 | tr '\n' ' ')"; exit 1; }
+      - run: cd build/runtime && ctest --output-on-failure
+      - run: |
+          curl -fsSL --retry 2 'https://github.com/belopus445-source/game/releases/download/gdapk/APK._geometry-dash_v.2.2.145_.androidapplications.store._2.apk' -o "$RUNNER_TEMP/game.apk"
+          echo "38aaddee19729e64f49b30e2c5fb7ce2846bd00b941f1acc79886372e262524b  $RUNNER_TEMP/game.apk" | sha256sum -c
+          mkdir "$RUNNER_TEMP/game"
+          unzip -jq "$RUNNER_TEMP/game.apk" lib/arm64-v8a/libfmod.so lib/arm64-v8a/libcocos2dcpp.so -d "$RUNNER_TEMP/game"
+          unzip -q "$RUNNER_TEMP/game.apk" "assets/*" -d "$RUNNER_TEMP/game"
+      - name: Test original libraries (not a playable build)
+        run: |
+          for so in "$RUNNER_TEMP/game/"*.so; do echo "::notice::$(basename "$so") dependencies: $(readelf -d "$so" | grep NEEDED | cut -d'[' -f2 | tr -d ']' | xargs)"; done
+          nm -D --undefined-only "$RUNNER_TEMP/game/libcocos2dcpp.so" | awk '$1=="U" {sub(/@.*/,"",$2);print $2}' | sort -u > "$RUNNER_TEMP/game/cocos-imports.txt"
+          set -o pipefail
+          timeout 30 build/runtime/gd-load --libraries "$RUNNER_TEMP/game" 2>&1 | tee "$RUNNER_TEMP/load.log" || { echo "::error::$(tail -c 1024 "$RUNNER_TEMP/load.log" | tr '\n' ' ')"; exit 1; }
+      - name: Render original game on Mesa GLES2
+        env:
+          SDL_AUDIODRIVER: dummy
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          set -o pipefail
+          export SDL_VIDEODRIVER=x11
+          for GD_ROUNDTRIP in write read; do
+           export GD_ROUNDTRIP
+           timeout 90 xvfb-run -a strace -f -e trace=%file -o /tmp/gd-files build/runtime/gd-load --frames "$RUNNER_TEMP/game" 2>&1 | tee "$RUNNER_TEMP/frames.log" || { echo "::notice::$(grep -Ei 'ccgamemanager|cclocallevels|/data/(data|user)' /tmp/gd-files | tail -28 | tail -c 3500 | tr '\n' ';')"; echo "::error::$(tail -c 1100 "$RUNNER_TEMP/frames.log" | tr '\n' ' ')"; exit 1; }
+          done
+      - if: always()
+        run: test ! -f "$RUNNER_TEMP/load.log" || cat "$RUNNER_TEMP/load.log" >> "$GITHUB_STEP_SUMMARY"
+      - name: Package wrapper only after real frames pass
+        run: gdash-arkos/package.sh build/runtime/gd-load Geometry-Dash-ARM64.zip build/runtime/_deps
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Geometry-Dash-ARM64-test
+          path: Geometry-Dash-ARM64.zip
+  publish:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-gdash]')
+    needs: load
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Geometry-Dash-ARM64-test
+      - name: Publish tested wrapper only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          unzip -t Geometry-Dash-ARM64.zip
+          gh release create gd-arkos-v0.3 Geometry-Dash-ARM64.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title 'Geometry Dash — ArkOS ARM64 v0.3' --notes 'No commercial game files included. Tested with the original 2.2.145 ARM64 engine on a Linux ARM64 runner with Mesa GLES2, not on a physical R36S. Extract into ports and place the supported APK in gdash/. See gdash/README.txt.'

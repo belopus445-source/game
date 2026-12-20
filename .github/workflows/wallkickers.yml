@@ -1,0 +1,61 @@
+name: Inspect original Wall Kickers for ArkOS
+on:
+  workflow_dispatch:
+  push:
+    paths: ['wallkickers/**', '.github/workflows/wallkickers.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-22.04-arm
+    container:
+      image: ubuntu:20.04
+      env:
+        DEBIAN_FRONTEND: noninteractive
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: apt-get update -qq && apt-get install -y --no-install-recommends git ca-certificates curl python3 clang-12 build-essential cmake ninja-build zlib1g-dev libsdl2-dev libgles2-mesa-dev libgl1-mesa-dri xvfb xauth unzip zip
+      - uses: actions/checkout@v4
+      - run: |
+          curl -fLsS --retry 2 'https://github.com/belopus445-source/game/releases/download/ssapk/jenkins-WallKickers-69.apk' -o "$RUNNER_TEMP/game.apk"
+          echo 'ad3d12fa86766f493deb68538396aca8d7b1f149d69928089963016abb8ae948  '"$RUNNER_TEMP/game.apk" | sha256sum -c
+          echo "::notice::$(python3 wallkickers/jni.py "$RUNNER_TEMP/game.apk" |cut -c11- | xargs)"
+          bash wallkickers/inspect.sh "$RUNNER_TEMP/game.apk"
+      - run: CC=clang-12 CXX=clang++-12 cmake -S gdash-arkos/runtime -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build -j3
+      - run: |
+          unzip -jq "$RUNNER_TEMP/game.apk" lib/arm64-v8a/libKumoGame.so -d "$RUNNER_TEMP/wall"
+          nm -D --undefined-only "$RUNNER_TEMP/wall/libKumoGame.so" | awk '$1=="U"{sub(/@.*/,"",$2);print $2}' > "$RUNNER_TEMP/wall/imports"
+          timeout 30 build/gd-load --wall-library "$RUNNER_TEMP/wall" 2>log || { echo "::error::$(tail -c 3000 log | tr '\n' ';')"; exit 1; }
+      - name: Test original player on GLES
+        run: |
+          unzip -q "$RUNNER_TEMP/game.apk" 'assets/*' -d "$RUNNER_TEMP/wall"
+          (cd "$RUNNER_TEMP/wall/assets" && zip -q -0 -r ../game.apk .)
+          SDL_VIDEO_X11_FORCE_EGL=1 LIBGL_ALWAYS_SOFTWARE=1 timeout 60 xvfb-run -a build/gd-load --wall-frames "$RUNNER_TEMP/wall" >player.log 2>&1 || { echo "::error::$(tail -c 2200 player.log|tr '\n' ';')"; exit 1; }
+      - name: Package handheld launcher without game files
+        run: |
+          gdash-arkos/package.sh build/gd-load "$RUNNER_TEMP/deps.zip" build/_deps
+          mkdir -p stage/wallkickers
+          unzip -q "$RUNNER_TEMP/deps.zip" 'gdash/licenses/*' -d stage
+          mv stage/gdash/licenses stage/wallkickers/; rmdir stage/gdash
+          cp 'wallkickers/Wall Kickers.sh' stage/
+          install -m755 build/gd-load stage/wallkickers/wk-load
+          (cd stage && zip -qr ../Wall-Kickers-R36S.zip .)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Wall-Kickers-R36S
+          path: Wall-Kickers-R36S.zip
+  publish:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-wall]')
+    needs: inspect
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Wall-Kickers-R36S
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create wall-arkos-v0.1 Wall-Kickers-R36S.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title 'Wall Kickers for ArkOS v0.1' --notes 'Original engine wrapper. Requires the separate tested APK. No commercial game files included. Not tested on physical hardware.'
