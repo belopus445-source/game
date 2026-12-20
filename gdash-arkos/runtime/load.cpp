@@ -7,11 +7,9 @@
 #include <pwd.h>
 #include <semaphore.h>
 #include <cerrno>
-// libc-shim stores its host semaphore pointer in the first guest word.
-static int ss_sem_getvalue(const void* guest,int* out){
-    sem_t* host=nullptr;if(guest)std::memcpy(&host,guest,sizeof host);
-    if(!host||!out){errno=EINVAL;return -1;}return sem_getvalue(host,out);
-}
+// Pinned libc-shim selects inline host storage when it fits its LP64
+// semaphore wrapper (one pointer and four 64-bit words).
+static_assert(sizeof(void*)==8 && sizeof(sem_t)<=sizeof(void*)+4*sizeof(int64_t));
 extern "C" int gd_sigsetjmp(void*,int);
 extern "C" void gd_siglongjmp(void*,int);
 static int gd_signbit(double x){return __builtin_signbit(x);}
@@ -51,10 +49,19 @@ int main(int argc,char** argv){
     c.emplace("initgroups",(void*)::initgroups);
     c.emplace("getpwuid",(void*)::getpwuid); c.emplace("memrchr",::dlsym(RTLD_DEFAULT,"memrchr"));
     c.emplace("sigsetjmp",(void*)gd_sigsetjmp);c.emplace("siglongjmp",(void*)gd_siglongjmp);c.emplace("__signbit",(void*)gd_signbit);
-    if(subway)c.emplace("sem_getvalue",(void*)ss_sem_getvalue);
+    if(subway)c.emplace("sem_getvalue",(void*)::sem_getvalue);
     if(subway)for(auto n:{"div","futimens","flock","lldiv","ptrace","sigaltstack","statfs","strcasestr"})if(auto fn=::dlsym(RTLD_DEFAULT,n))c.emplace(n,fn);
     gd_signals(c);
     linker::load_library("libc.so",c);
+    if(subway){
+        // Test using the same sem_init ABI that the game sees, not a host-only object.
+        alignas(sem_t) unsigned char sem[40]{};int count=-1;
+        void* h=linker::dlopen("libc.so",RTLD_NOW);if(!h)return 1;
+        auto init=(int(*)(void*,int,unsigned))linker::dlsym(h,"sem_init");
+        auto get=(int(*)(void*,int*))linker::dlsym(h,"sem_getvalue");
+        auto destroy=(int(*)(void*))linker::dlsym(h,"sem_destroy");
+        if(!init||!get||!destroy||init(sem,0,1)||get(sem,&count)||count!=1||destroy(sem))return 1;
+    }
     if(subway){
         ss_android((root/"assets").c_str());ss_egl();
 #ifdef SUBWAY_MEDIA
