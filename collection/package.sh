@@ -19,3 +19,6 @@ unzip -jq "$work/wk.apk" 'lib/arm64-v8a/libKumoGame.so' -d "$wk"; unzip -q "$wor
 test -s "$gd/assets/GJ_GameSheet.plist"; unzip -Z1 "$wk/game.apk" > "$work/files"; grep -Fxq Media/Shaders/Blit.shader "$work/files"
 for b in GameShelf/library gdash/gd-load wallkickers/wk-load meshworkshop/meshworkshop motionlab/motionlab pocketmesh/pocketmesh brickrun/brickrun; do readelf -h "$stage/$b" | grep -q AArch64; done
 (cd "$stage" && zip -q -1 -r "$root/Game-Library-Tools.zip" .); unzip -tq Game-Library-Tools.zip
+# Actions wraps the uploaded files in its own ZIP. Upload the contents, not a ZIP-in-ZIP.
+mkdir "$root/build/collection" -p
+unzip -qo Game-Library-Tools.zip -d "$root/build/collection"

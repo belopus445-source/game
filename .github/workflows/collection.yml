@@ -16,5 +16,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Game-Library-Tools
-          path: Game-Library-Tools.zip
-          compression-level: 0
+          path: build/collection/
+          include-hidden-files: true
+          compression-level: 1
