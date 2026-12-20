@@ -5,6 +5,9 @@
 #include <fstream>
 #include <grp.h>
 #include <pwd.h>
+#include <sys/stat.h>
+#include <cstdlib>
+static mode_t ss_umask_chk(mode_t mode){if((mode & 0777)!=mode){std::fputs("umask: invalid permission mask\n",stderr);std::abort();}return umask(mode);}
 #include <semaphore.h>
 #include <cerrno>
 // Pinned libc-shim selects inline host storage when it fits its LP64
@@ -49,7 +52,7 @@ int main(int argc,char** argv){
     c.emplace("initgroups",(void*)::initgroups);
     c.emplace("getpwuid",(void*)::getpwuid); c.emplace("memrchr",::dlsym(RTLD_DEFAULT,"memrchr"));
     c.emplace("sigsetjmp",(void*)gd_sigsetjmp);c.emplace("siglongjmp",(void*)gd_siglongjmp);c.emplace("__signbit",(void*)gd_signbit);
-    if(subway)c.emplace("sem_getvalue",(void*)::sem_getvalue);
+    if(subway){c.emplace("sem_getvalue",(void*)::sem_getvalue);c.emplace("__umask_chk",(void*)ss_umask_chk);}
     if(subway)for(auto n:{"div","futimens","flock","lldiv","ptrace","sigaltstack","statfs","strcasestr"})if(auto fn=::dlsym(RTLD_DEFAULT,n))c.emplace(n,fn);
     gd_signals(c);
     linker::load_library("libc.so",c);

@@ -4,6 +4,8 @@ extern "C" {
 #include "jni_fake.h"
 }
 #include <cstdio>
+#include <cstdlib>
+#include <unistd.h>
 #include <map>
 #include <mutex>
 #include <string>
@@ -35,6 +37,7 @@ int ss_player(const char* root){
  fprintf(stderr,"Unity lifecycle: initJni\n");init(fake_env,player,activity);
  fprintf(stderr,"Unity lifecycle: surface\n");gfx(fake_env,player,0,surface);
  fprintf(stderr,"Unity lifecycle: resume\n");resume(fake_env,player);focus(fake_env,player,1);
+ if(std::getenv("SS_CAPTURE_STALL"))alarm(18);
  fprintf(stderr,"Unity lifecycle: render\n");for(unsigned i=0;i<120;i++){if(i<3||i%30==0)fprintf(stderr,"Unity render call %u\n",i);if(!render(fake_env,player)){fprintf(stderr,"Player requested shutdown, frame %u\n",i);return 1;}}
- if(!ss_visible_frame()){fprintf(stderr,"No detailed frame presented\n");return 1;} fprintf(stderr,"120 render calls returned with visible content\n");return 0;
+ alarm(0);if(!ss_visible_frame()){fprintf(stderr,"No detailed frame presented\n");return 1;} fprintf(stderr,"120 render calls returned with visible content\n");return 0;
 }

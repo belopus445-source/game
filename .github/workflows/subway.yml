@@ -63,6 +63,7 @@ jobs:
           fi
       - name: Exercise original player lifecycle (experimental, not a release)
         env:
+          SS_CAPTURE_STALL: 1
           LIBGL_ALWAYS_SOFTWARE: 1
           SDL_VIDEO_X11_FORCE_EGL: 1
         run: |
