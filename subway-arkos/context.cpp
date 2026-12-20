@@ -12,7 +12,8 @@ extern "C" {
 namespace fs=std::filesystem;
 namespace {std::string lib,apk,data,cache;void *info,*files,*cacheobj,*activity;}
 void ss_context(const char* root,void* ctx){auto dir=fs::absolute(root);lib=dir.string();apk=(dir.parent_path()/"game.apk").string();if(!fs::is_regular_file(apk))throw std::runtime_error("missing game.apk");data=(dir/"userdata").string();cache=(dir/"cache").string();fs::create_directories(data);fs::create_directories(cache);info=jni_make_object("android/content/pm/ApplicationInfo");files=jni_make_object("java/io/File");cacheobj=jni_make_object("java/io/File");activity=ctx;}
-extern "C" int ss_context_object(void* obj,const char* n,const char* sig,void** out,va_list* args){if(!activity)return 0;
+extern int ss_message_object(void*,const std::string&,va_list*,void**);
+extern "C" int ss_context_object(void* obj,const char* n,const char* sig,void** out,va_list* args){if(!activity)return 0;if(ss_message_object(obj,n,args,out))return 1;
  auto str=[&](const char* v){*out=jni_make_string(v);return 1;};
  if(!strcmp(sig,"Ljava/lang/String;")){
   // Android Build string fields are never null, even when no vendor is known.
