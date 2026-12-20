@@ -2,6 +2,9 @@
 #include <libc_shim.h>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <grp.h>
+#include <vector>
 #include <filesystem>
 #include <unordered_map>
 void init_services();
@@ -27,8 +30,20 @@ int main(int argc,char** argv){
     linker::update_LD_LIBRARY_PATH(root.c_str());
     init_services(); init_gles_imports();
     Symbols c;for(auto& s:shim::get_shimmed_symbols())c.emplace(s.name,s.value);
+    c.emplace("initgroups",(void*)::initgroups);
     linker::load_library("libc.so",c);
-    if(!load((root/"libfmod.so").c_str()))return 1;
+    auto fmod=load((root/"libfmod.so").c_str());if(!fmod)return 1;
+    // Optional CI diagnostics: report the full set of unresolved strong imports,
+    // not just the first failure from the Android linker.
+    std::ifstream imports(root/"cocos-imports.txt");
+    if(imports){std::vector<void*> providers={fmod};
+        for(auto name:{"libc.so","libm.so","libstdc++.so","liblog.so","libGLESv2.so","libdl.so","libz.so"})
+            if(auto h=linker::dlopen(name,RTLD_NOW))providers.push_back(h);
+        std::string sym;while(imports>>sym){bool found=false;
+            for(auto h:providers)if(linker::dlsym(h,sym.c_str())){found=true;break;}
+            if(!found)std::fprintf(stderr,"MISSING %s\n",sym.c_str());
+        }
+    }
     auto game=load((root/"libcocos2dcpp.so").c_str()); if(!game)return 1;
     for(auto sym:{"Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeInit","Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeRender"})
         if(!linker::dlsym(game,sym)){std::fprintf(stderr,"Missing %s\n",sym);return 1;}

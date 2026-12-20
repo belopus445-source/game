@@ -25,6 +25,7 @@ jobs:
       - name: Test original libraries (not a playable build)
         run: |
           for so in "$RUNNER_TEMP/game/"*.so; do echo "::notice::$(basename "$so") dependencies: $(readelf -d "$so" | grep NEEDED | cut -d'[' -f2 | tr -d ']' | xargs)"; done
+          nm -D --undefined-only "$RUNNER_TEMP/game/libcocos2dcpp.so" | awk '$1=="U" {sub(/@.*/,"",$2);print $2}' | sort -u > "$RUNNER_TEMP/game/cocos-imports.txt"
           set -o pipefail
           timeout 30 build/runtime/gd-load --libraries "$RUNNER_TEMP/game" 2>&1 | tee "$RUNNER_TEMP/load.log" || { echo "::error::$(tail -c 1024 "$RUNNER_TEMP/load.log" | tr '\n' ' ')"; exit 1; }
       - if: always()
