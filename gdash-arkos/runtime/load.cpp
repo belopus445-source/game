@@ -42,7 +42,7 @@ int main(int argc,char** argv){
         auto result=(int(*)())linker::dlsym(h,"gd_fixture_result");
         return !result||result()!=42;
     }
-    bool smoke=!std::strcmp(argv[1],"--frames"),run=smoke||!std::strcmp(argv[1],"--play");bool ssboot=!std::strcmp(argv[1],"--subway-jni");bool subway=ssboot||!std::strcmp(argv[1],"--subway-libs");if(!subway&&!run&&std::strcmp(argv[1],"--libraries"))return 2;
+    bool smoke=!std::strcmp(argv[1],"--frames"),run=smoke||!std::strcmp(argv[1],"--play");bool ssplayer=!std::strcmp(argv[1],"--subway-player");bool ssboot=ssplayer||!std::strcmp(argv[1],"--subway-jni");bool subway=ssboot||!std::strcmp(argv[1],"--subway-libs");if(!subway&&!run&&std::strcmp(argv[1],"--libraries"))return 2;
     auto root=std::filesystem::absolute(argv[2]);
     if(run){game_paths();shim::rewrite_filesystem_access.emplace_back("file:///android_asset/",(root/"assets").string()+"/");}
     linker::update_LD_LIBRARY_PATH(root.c_str());
@@ -71,7 +71,7 @@ int main(int argc,char** argv){
             fprintf(stderr,"Loaded %s\n",name);
         }
 #ifdef SUBWAY_MEDIA
-        if(ssboot){extern int ss_jni(void*,void*);return ss_jni(modules[0],modules[1]);}
+        if(ssboot){extern int ss_jni(void*,void*);extern int ss_player();int rc=ss_jni(modules[0],modules[1]);return !rc&&ssplayer?ss_player():rc;}
 #endif
         return ssboot?2:0;
     }
