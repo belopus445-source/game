@@ -45,6 +45,9 @@ int main(int argc,char** argv){
     linker::load_library("libc.so",c);
     if(subway){
         ss_android((root/"assets").c_str());ss_egl();
+#ifdef SUBWAY_MEDIA
+        extern void ss_media();ss_media();
+#endif
         for(auto name:{"libmain.so","libunity.so","libil2cpp.so"}){
             if(!load((root/name).c_str()))return 1;
             fprintf(stderr,"Loaded %s\n",name);
