@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: sudo apt-get update -qq && sudo apt-get install -y libsdl2-dev libgles2-mesa-dev libavformat-dev libavcodec-dev libavutil-dev xvfb xauth libgl1-mesa-dri
+      - run: sudo apt-get update -qq && sudo apt-get install -y libsdl2-dev libgles2-mesa-dev libavformat-dev libavcodec-dev libavutil-dev xvfb xauth gdb libgl1-mesa-dri
       - run: CC=clang CXX=clang++ cmake -S gdash-arkos/runtime -B build/runtime -G Ninja -DCMAKE_BUILD_TYPE=Release -DSUBWAY_MEDIA=ON && cmake --build build/runtime -j3
       - env:
           GH_TOKEN: ${{ github.token }}
@@ -62,4 +62,8 @@ jobs:
           set -o pipefail
           ulimit -c 0
           ulimit -f 16384
-          xvfb-run -a timeout -k 3s 45s build/runtime/gd-load --subway-player "$RUNNER_TEMP/ss" > "$RUNNER_TEMP/player.log" 2>&1 || { echo "::error::$(tail -c 1100 "$RUNNER_TEMP/player.log" | tr '\n' ' ')"; exit 1; }
+          if ! xvfb-run -a timeout -k 3s 60s gdb -q -batch -return-child-result -ex 'set pagination off' -ex 'handle SIGSEGV stop print nopass' -ex run -ex 'bt 12' --args build/runtime/gd-load --subway-player "$RUNNER_TEMP/ss" > "$RUNNER_TEMP/player.log" 2>&1; then
+            echo "::error::$(grep -A20 'Unity lifecycle:' "$RUNNER_TEMP/player.log" | tail -c 3000 | tr '\n' ';')"
+            exit 1
+          fi
+          grep -q '120 render calls returned' "$RUNNER_TEMP/player.log"
