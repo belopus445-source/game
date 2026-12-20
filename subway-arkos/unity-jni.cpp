@@ -35,7 +35,7 @@ int ss_player(const char* root){
  if(!ss_open_display(surface))return 1;
  ss_watch_frames();
  fprintf(stderr,"Unity lifecycle: initJni\n");init(fake_env,player,activity);
- fprintf(stderr,"Unity lifecycle: surface\n");gfx(fake_env,player,0,surface);
+ fprintf(stderr,"Unity lifecycle: surface\n");gfx(fake_env,player,0,surface);auto changed=(void(*)(void*,void*))lookup("nativeSendSurfaceChangedEvent","()V");if(changed)changed(fake_env,player);
  fprintf(stderr,"Unity lifecycle: resume\n");resume(fake_env,player);focus(fake_env,player,1);
  if(std::getenv("SS_CAPTURE_STALL"))alarm(18);
  fprintf(stderr,"Unity lifecycle: render\n");for(unsigned i=0;i<120;i++){if(i<3||i%30==0)fprintf(stderr,"Unity render call %u\n",i);if(!render(fake_env,player)){fprintf(stderr,"Player requested shutdown, frame %u\n",i);return 1;}}

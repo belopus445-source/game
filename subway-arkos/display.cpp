@@ -14,6 +14,19 @@ namespace {
 SDL_Window* window; SDL_GLContext bootstrap; EGLDisplay display; EGLSurface surface;
 void* token;EGLint config_id;
 EGLDisplay get_display(EGLNativeDisplayType d){return window&&d==EGL_DEFAULT_DISPLAY?display:eglGetDisplay(d);}
+// Android can create a fresh native window per config; SDL's window is
+// already allocated. Only advertise its config for window-capable queries.
+EGLBoolean choose_config(EGLDisplay d,const EGLint* attrs,EGLConfig* out,EGLint cap,EGLint* count){
+ if(!window||d!=display||!count||cap<0)return eglChooseConfig(d,attrs,out,cap,count);
+ bool wants_window=true;
+ if(attrs)for(auto a=attrs;*a!=EGL_NONE;a+=2)if(a[0]==EGL_SURFACE_TYPE)wants_window=(a[1]&EGL_WINDOW_BIT)!=0;
+ if(!wants_window)return eglChooseConfig(d,attrs,out,cap,count);
+ EGLint n=0;if(!eglChooseConfig(d,attrs,nullptr,0,&n))return EGL_FALSE;
+ if(n){std::vector<EGLConfig> list(n);if(!eglChooseConfig(d,attrs,list.data(),n,&n))return EGL_FALSE;
+ for(int i=0;i<n;i++){EGLint id=0;if(eglGetConfigAttrib(d,list[i],EGL_CONFIG_ID,&id)&&id==config_id){*count=(!out||cap)?1:0;if(out&&cap)out[0]=list[i];return EGL_TRUE;}}}
+ *count=0;return EGL_TRUE;
+}
+EGLBoolean get_configs(EGLDisplay d,EGLConfig* out,EGLint cap,EGLint* n){if(!window||d!=display)return eglGetConfigs(d,out,cap,n);EGLint attrs[]={EGL_CONFIG_ID,config_id,EGL_NONE};return eglChooseConfig(d,attrs,out,cap,n);}
 EGLSurface create_window(EGLDisplay d,EGLConfig cfg,EGLNativeWindowType native,const EGLint*){
  EGLint id=0;if(!window||d!=display||(void*)native!=token||!eglGetConfigAttrib(d,cfg,EGL_CONFIG_ID,&id)||id!=config_id){fprintf(stderr,"SDL surface request rejected (display=%d token=%d config=%d SDL=%d)\n",d==display,(void*)native==token,id,config_id);return EGL_NO_SURFACE;}
  fprintf(stderr,"SDL surface attached config=%d\n",id);
@@ -35,20 +48,21 @@ EGLBoolean swap(EGLDisplay d,EGLSurface s){if(window&&d==display&&s==surface){sa
 __eglMustCastToProperFunctionPointerType get_proc(const char* name){
  if(!name)return nullptr;
  #define LOCAL(n,f) if(!strcmp(name,n))return reinterpret_cast<__eglMustCastToProperFunctionPointerType>(f);
- LOCAL("eglGetDisplay",get_display) LOCAL("eglCreateWindowSurface",create_window) LOCAL("eglDestroySurface",destroy_surface) LOCAL("eglSwapBuffers",swap)
+ LOCAL("eglChooseConfig",choose_config) LOCAL("eglGetConfigs",get_configs) LOCAL("eglGetDisplay",get_display) LOCAL("eglCreateWindowSurface",create_window) LOCAL("eglDestroySurface",destroy_surface) LOCAL("eglSwapBuffers",swap)
  #undef LOCAL
  return eglGetProcAddress(name);
 }
 }
-void ss_display_imports(std::unordered_map<std::string,void*>& s){s["eglGetProcAddress"]=(void*)get_proc;s["eglGetDisplay"]=(void*)get_display;s["eglCreateWindowSurface"]=(void*)create_window;s["eglDestroySurface"]=(void*)destroy_surface;s["eglSwapBuffers"]=(void*)swap;}
+void ss_display_imports(std::unordered_map<std::string,void*>& s){s["eglChooseConfig"]=(void*)choose_config;s["eglGetConfigs"]=(void*)get_configs;s["eglGetProcAddress"]=(void*)get_proc;s["eglGetDisplay"]=(void*)get_display;s["eglCreateWindowSurface"]=(void*)create_window;s["eglDestroySurface"]=(void*)destroy_surface;s["eglSwapBuffers"]=(void*)swap;}
 bool ss_open_display(void* java_surface){
  if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER)<0)return false;
  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_ES);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,0);
+ SDL_GL_SetAttribute(SDL_GL_RED_SIZE,8);SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE,8);SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE,8);SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE,8);SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,24);SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,8);
  window=SDL_CreateWindow("Subway Surfers",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,360,480,SDL_WINDOW_OPENGL);
  if(!window||!(bootstrap=SDL_GL_CreateContext(window))){fprintf(stderr,"SDL/GLES: %s\n",SDL_GetError());return false;}
  display=eglGetCurrentDisplay();surface=eglGetCurrentSurface(EGL_DRAW);int w,h;SDL_GL_GetDrawableSize(window,&w,&h);
  if(display==EGL_NO_DISPLAY||surface==EGL_NO_SURFACE||!eglQuerySurface(display,surface,EGL_CONFIG_ID,&config_id))return false;
- token=ss_bind_surface(java_surface,w,h);return token!=nullptr;
+ token=ss_bind_surface(java_surface,w,h);return token && SDL_GL_MakeCurrent(window,nullptr)==0;
 }
 // Check the SAME surface returned to an Android client, with a separate context.
 int ss_display_check(){int java_surface; if(!ss_open_display(&java_surface))return 1;
