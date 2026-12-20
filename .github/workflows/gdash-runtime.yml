@@ -67,4 +67,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           unzip -t Geometry-Dash-ARM64.zip
-          gh release create gd-arkos-v0.1 Geometry-Dash-ARM64.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title 'Geometry Dash — ArkOS ARM64 v0.1' --notes 'No commercial game files included. Tested with the original 2.2.145 ARM64 engine on a Linux ARM64 runner with Mesa GLES2, not on a physical R36S. Extract into ports and place the supported APK in gdash/. See gdash/README.txt.'
+          gh release create gd-arkos-v0.2 Geometry-Dash-ARM64.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title 'Geometry Dash — ArkOS ARM64 v0.2' --notes 'No commercial game files included. Tested with the original 2.2.145 ARM64 engine on a Linux ARM64 runner with Mesa GLES2, not on a physical R36S. Extract into ports and place the supported APK in gdash/. See gdash/README.txt.'
