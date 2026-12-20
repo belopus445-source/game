@@ -14,7 +14,9 @@ jobs:
           persist-credentials: false
       - run: sudo apt-get update -qq && sudo apt-get install -y libsdl2-dev libgles2-mesa-dev libgl1-mesa-dri xvfb xauth
       - run: CC=clang CXX=clang++ cmake -S gdash-arkos/runtime -B build/runtime -G Ninja -DCMAKE_BUILD_TYPE=Release
-      - run: cmake --build build/runtime -j 3
+      - run: |
+          set -o pipefail
+          cmake --build build/runtime -j 3 2>&1 | tee "$RUNNER_TEMP/cc.log" || { echo "::error::$(grep -Ei 'error:|undefined reference' "$RUNNER_TEMP/cc.log" | head -8 | tr '\n' ' ')"; exit 1; }
       - run: ctest --test-dir build/runtime --output-on-failure
       - env:
           GH_TOKEN: ${{ github.token }}
