@@ -84,7 +84,17 @@
  }
  static juint j_GetBooleanField(void *env, void *obj, FakeID *id) {
    (void)env; (void)obj; (void)id; return 0;
-@@ -825,12 +828,10 @@
+@@ -747,6 +750,9 @@
+   if (a && a->tag == TAG_OBJARR && idx >= 0 && idx < a->len)
+     return a->items[idx];
+   return jni_make_string("");
++}
++static void j_SetObjectArrayElement(void *env,void *arr,int idx,void *item){
++  FakeObjArray *a=arr;(void)env;if(a && a->tag==TAG_OBJARR && idx>=0 && idx<a->len)a->items[idx]=item;
+ }
+ static void *j_NewObjectArray(void *env, int len, void *cls, void *init) {
+   (void)env; (void)cls;
+@@ -825,12 +831,10 @@
  // NewObject family: hand out a plain fake object (method calls on it
  // dispatch by name like everything else)
  static void *j_NewObject(void *env, void *cls, void *mid, ...) {
@@ -99,3 +109,12 @@
  }
  
  // --- misc --------------------------------------------------------------------
+@@ -944,7 +948,7 @@
+   env_table[171] = (void *)j_GetArrayLength;
+   env_table[172] = (void *)j_NewObjectArray;
+   env_table[173] = (void *)j_GetObjectArrayElement;
+-  env_table[174] = (void *)j_ret0_3;         // SetObjectArrayElement (unused)
++  env_table[174] = (void *)j_SetObjectArrayElement;         // SetObjectArrayElement (unused)
+   env_table[175] = (void *)j_NewPrimArray1;  // NewBooleanArray
+   env_table[176] = (void *)j_NewPrimArray1;  // NewByteArray
+   env_table[177] = (void *)j_NewPrimArray2;  // NewCharArray

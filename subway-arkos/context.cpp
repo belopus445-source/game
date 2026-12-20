@@ -1,5 +1,6 @@
 // Minimal Context/ApplicationInfo for the original Unity player's filesystem.
 #include <filesystem>
+#include <algorithm>
 #include <cstring>
 #include <cstdarg>
 #include <fstream>
@@ -23,6 +24,7 @@ extern "C" int ss_context_object(void* obj,const char* n,const char* sig,void** 
   if(!strcmp(n,"CPU_ABI"))return str("arm64-v8a");
   if(!strcmp(n,"CPU_ABI2"))return str("");
  }
+ if(!strcmp(n,"loadClass")&&args){const char* leaf=jni_string_utf(va_arg(*args,void*));if(!leaf)return 0;std::string name(leaf);std::replace(name.begin(),name.end(),'.','/');auto t=*static_cast<void***>(fake_env);*out=((void*(*)(void*,const char*))t[6])(fake_env,name.c_str());return 1;}
  if(!strcmp(n,"findLibrary")&&args){const char* leaf=jni_string_utf(va_arg(*args,void*));
   fs::path name=leaf?leaf:"";*out=nullptr;
   if(!name.empty()&&name==name.filename()&&name!="."&&name!=".."){auto so=fs::path(lib)/("lib"+name.string()+".so");if(fs::is_regular_file(so))*out=jni_make_string(so.c_str());}

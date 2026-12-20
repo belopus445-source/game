@@ -22,7 +22,7 @@ void* make(Obj o){auto h=jni_make_object(o.type.c_str());objects.emplace(h,std::
 Obj get(void* h){auto it=objects.find(h);return it==objects.end()?Obj{}:it->second;}
 using Call=void*(*)(void*,void*,long long,void*,void*,void*);
 void dispatch(void* proxy,void* argument,const char* method,const char* signature){
- Obj p;void* reflected;{std::lock_guard<std::mutex> lock(mu);p=get(proxy);if(p.type!="proxy")return;reflected=make({"method",method,p.iface});}
+ Obj p;void* reflected;{std::lock_guard<std::mutex> lock(mu);p=get(proxy);if(p.type!="proxy"){fprintf(stderr,"Event: missing proxy for %s\n",method);return;}fprintf(stderr,"Event: dispatch %s %s\n",ss_class(p.iface).c_str(),method);reflected=make({"method",method,p.iface});}
  auto t=*static_cast<void***>(fake_env);auto id=((void*(*)(void*,void*,const char*,const char*))t[33])(fake_env,p.iface,method,signature);{std::lock_guard<std::mutex> lock(mu);objects.at(reflected).iface=id;}
  auto arr=((void*(*)(void*,int,void*,void*))t[172])(fake_env,1,nullptr,argument);
  auto invoke=(Call)ss_native("bitter/jnibridge/JNIBridge","invoke","(JLjava/lang/Class;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;");if(invoke)invoke(fake_env,nullptr,p.value,p.iface,reflected,arr);
@@ -34,7 +34,7 @@ struct Queue {std::mutex m;std::condition_variable cv;std::priority_queue<Event>
  void push(Event e){{std::lock_guard<std::mutex> l(m);q.push(e);}cv.notify_one();}};
 Queue& queue(){static Queue q;return q;}
 }
-extern "C" int ss_new_object(void* cls,const char* sig,va_list* args,void** out){auto c=ss_class(cls);std::lock_guard<std::mutex> l(mu);
+extern "C" int ss_new_object(void* cls,const char* sig,va_list* args,void** out){auto c=ss_class(cls);if(std::getenv("SS_CAPTURE_STALL"))fprintf(stderr,"Event: new %s %s\n",c.c_str(),sig);std::lock_guard<std::mutex> l(mu);
  if(c=="android/os/HandlerThread"){*out=make({"thread"});return 1;}
  if(c=="android/os/Handler"&&std::string(sig)=="(Landroid/os/Looper;Landroid/os/Handler$Callback;)V"){(void)va_arg(*args,void*);auto proxy=va_arg(*args,void*);*out=make({"handler","",proxy});return 1;}return 0;}
 int ss_message_object(void* receiver,const std::string& n,va_list* args,void** out){std::lock_guard<std::mutex> l(mu);auto o=get(receiver);
@@ -44,6 +44,6 @@ int ss_message_object(void* receiver,const std::string& n,va_list* args,void** o
  if(n=="getInstance" && ss_class(receiver)=="android/view/Choreographer"){if(!choreographer)choreographer=make({"choreographer"});*out=choreographer;return 1;}
  if(n=="getName" && o.type=="method"){*out=jni_make_string(o.name.c_str());return 1;}
  if(n=="getDeclaringClass" && o.type=="method"){*out=o.ref;return 1;}return 0;}
-extern "C" int ss_event_void(void* receiver,const char* name,va_list* args){std::string n=name;std::lock_guard<std::mutex> l(mu);auto o=get(receiver);if(n=="sendToTarget"&&o.type=="message"){queue().push({Clock::now(),o.ref,receiver,false});return 1;}if(n=="postFrameCallback"&&o.type=="choreographer"){queue().push({Clock::now()+std::chrono::milliseconds(16),va_arg(*args,void*),nullptr,true});return 1;}return 0;}
+extern "C" int ss_event_void(void* receiver,const char* name,va_list* args){std::string n=name;std::lock_guard<std::mutex> l(mu);auto o=get(receiver);if(n=="sendToTarget")fprintf(stderr,"Event: sendToTarget %s\n",o.type.c_str());if(n=="sendToTarget"&&o.type=="message"){queue().push({Clock::now(),o.ref,receiver,false});return 1;}if(n=="postFrameCallback"&&o.type=="choreographer"){queue().push({Clock::now()+std::chrono::milliseconds(16),va_arg(*args,void*),nullptr,true});return 1;}return 0;}
 extern "C" int ss_event_num(void* receiver,const char* name,long long* out){std::lock_guard<std::mutex> l(mu);auto o=get(receiver);std::string n=name;if(n=="what"&&o.type=="message"){*out=o.value;return 1;}if(n=="longValue"&&o.type=="long"){*out=o.value;return 1;}if(n=="nanoTime"){*out=std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count();return 1;}return 0;}
 void ss_events_init(){auto t=*static_cast<void***>(fake_env);t[7]=(void*)+[](void*,void* m)->void*{std::lock_guard<std::mutex> l(mu);return get(m).iface;};}

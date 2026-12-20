@@ -14,13 +14,13 @@ namespace {
 struct Native {const char *name,*sig;void* function;};
 using Key=std::tuple<std::string,std::string,std::string>;
 std::mutex lock;
-std::map<void*,std::string> names;
+std::map<void*,std::string> names;std::map<std::string,void*> classes;
 std::map<Key,void*> methods;
 using Member=void*(*)(void*,void*,const char*,const char*);Member get_method,get_static;
 void* trace_method(void* e,void* c,const char* n,const char* s){fprintf(stderr,"JNI lookup %s %s\n",n,s);return get_method(e,c,n,s);}
 void* trace_static(void* e,void* c,const char* n,const char* s){fprintf(stderr,"JNI lookup %s %s\n",n,s);return get_static(e,c,n,s);}
 void* (*base_find)(void*,const char*);
-void* find(void* env,const char* name){auto cls=base_find(env,name);if(cls&&name){std::lock_guard<std::mutex> hold(lock);names[cls]=name;}return cls;}
+void* find(void* env,const char* name){if(!name)return nullptr;std::lock_guard<std::mutex> hold(lock);auto& cls=classes[name];if(!cls){cls=base_find(env,name);names[cls]=name;}return cls;}
 int reg(void*,void* cls,const Native* native,int n){std::lock_guard<std::mutex> hold(lock);auto it=names.find(cls);if(it==names.end()||n<0||(!native&&n))return -1;for(int i=0;i<n;i++){auto& m=native[i];if(!m.name||!m.sig||!m.function)return -1;methods[{it->second,m.name,m.sig}]=m.function;fprintf(stderr,"JNI %s %s %s\n",it->second.c_str(),m.name,m.sig);}return 0;}
 }
 std::string ss_class(void* cls){std::lock_guard<std::mutex> l(lock);auto it=names.find(cls);return it==names.end()?"":it->second;}
