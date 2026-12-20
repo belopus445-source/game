@@ -1,0 +1,18 @@
+name: Check Geometry Dash port inputs
+on:
+  workflow_dispatch:
+  push:
+    paths: ['gdash-arkos/check-apk.py', '.github/workflows/gdash-input.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check both ARM64 libraries and game assets without running the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download gdapk --pattern '*.apk' --output "$RUNNER_TEMP/game.apk"
+          python3 gdash-arkos/check-apk.py "$RUNNER_TEMP/game.apk" >> "$GITHUB_STEP_SUMMARY"
