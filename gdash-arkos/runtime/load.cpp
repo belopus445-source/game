@@ -50,8 +50,8 @@ int main(int argc,char** argv){
         extern void ss_media();ss_media();
 #endif
         for(auto name:{"libmain.so","libunity.so","libil2cpp.so"}){
-            if(!strcmp(name,"libunity.so")){
-                std::ifstream list(root/"unity-imports.txt");std::vector<void*> handles;
+            if(strcmp(name,"libmain.so")){
+                std::ifstream list(root/(std::string(name)+".imports"));std::vector<void*> handles;
                 for(auto provider:{"libmain.so","libandroid.so","libmediandk.so","libEGL.so","liblog.so","libm.so","libdl.so","libz.so","libc.so"})if(auto h=linker::dlopen(provider,RTLD_NOW))handles.push_back(h);
                 std::string symbol;while(list>>symbol){bool present=false;for(auto h:handles)if(linker::dlsym(h,symbol.c_str())){present=true;break;}if(!present)fprintf(stderr,"MISSING %s\n",symbol.c_str());}
             }
