@@ -57,3 +57,4 @@ void ss_android_platform(std::unordered_map<std::string,void*>& api){
  api.emplace("ASensor_getType",(void*)ASensor_getType);
  api.emplace("ASensor_getVendor",(void*)ASensor_getVendor);
 }
+void* ss_bind_surface(void* java_surface,int w,int h){window.surface=java_surface;window.w=w;window.h=h;return &window;}

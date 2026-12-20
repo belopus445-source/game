@@ -32,6 +32,9 @@ static void* load(const char* path){
 }
 int main(int argc,char** argv){
     if(argc!=3){std::fprintf(stderr,"gd-load --test fixture.so | --libraries game-directory\n");return 2;}
+#ifdef SUBWAY_MEDIA
+    if(!strcmp(argv[1],"--subway-display-test")){extern int ss_display_check();return ss_display_check();}
+#endif
     linker::init();
     if(!std::strcmp(argv[1],"--test")){
         linker::load_library("libgdtest.so",{{"gd_test_add",(void*)add}});

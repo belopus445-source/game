@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: sudo apt-get update -qq && sudo apt-get install -y libsdl2-dev libgles2-mesa-dev libavformat-dev libavcodec-dev libavutil-dev
+      - run: sudo apt-get update -qq && sudo apt-get install -y libsdl2-dev libgles2-mesa-dev libavformat-dev libavcodec-dev libavutil-dev xvfb xauth libgl1-mesa-dri
       - run: CC=clang CXX=clang++ cmake -S gdash-arkos/runtime -B build/runtime -G Ninja -DCMAKE_BUILD_TYPE=Release -DSUBWAY_MEDIA=ON && cmake --build build/runtime -j3
       - env:
           GH_TOKEN: ${{ github.token }}
@@ -51,3 +51,5 @@ jobs:
           set -o pipefail
           timeout 30 build/runtime/gd-load --subway-jni "$RUNNER_TEMP/ss" 2>&1 | tee "$RUNNER_TEMP/ss-jni.log" || { echo "::error::$(tail -c 900 "$RUNNER_TEMP/ss-jni.log" | tr '\n' ' ')"; exit 1; }
           echo "::notice::$(grep -E 'Registered native|JNI .* (nativeRender|nativeRecreateGfxState|initJni|nativeUnitySendMessage|nativeResume|nativeFocusChanged)' "$RUNNER_TEMP/ss-jni.log" | tr '\n' ';')"
+      - name: Verify Android-window to SDL/GLES3 presentation (not a game frame)
+        run: LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEO_X11_FORCE_EGL=1 xvfb-run -a build/runtime/gd-load --subway-display-test .
