@@ -5,6 +5,13 @@
 #include <fstream>
 #include <grp.h>
 #include <pwd.h>
+#include <semaphore.h>
+#include <cerrno>
+// libc-shim stores its host semaphore pointer in the first guest word.
+static int ss_sem_getvalue(const void* guest,int* out){
+    sem_t* host=nullptr;if(guest)std::memcpy(&host,guest,sizeof host);
+    if(!host||!out){errno=EINVAL;return -1;}return sem_getvalue(host,out);
+}
 extern "C" int gd_sigsetjmp(void*,int);
 extern "C" void gd_siglongjmp(void*,int);
 static int gd_signbit(double x){return __builtin_signbit(x);}
@@ -41,7 +48,8 @@ int main(int argc,char** argv){
     c.emplace("initgroups",(void*)::initgroups);
     c.emplace("getpwuid",(void*)::getpwuid); c.emplace("memrchr",::dlsym(RTLD_DEFAULT,"memrchr"));
     c.emplace("sigsetjmp",(void*)gd_sigsetjmp);c.emplace("siglongjmp",(void*)gd_siglongjmp);c.emplace("__signbit",(void*)gd_signbit);
-    if(subway)for(auto n:{"flock","lldiv","ptrace","sigaltstack","statfs","strcasestr"})if(auto fn=::dlsym(RTLD_DEFAULT,n))c.emplace(n,fn);
+    if(subway)c.emplace("sem_getvalue",(void*)ss_sem_getvalue);
+    if(subway)for(auto n:{"div","futimens","flock","lldiv","ptrace","sigaltstack","statfs","strcasestr"})if(auto fn=::dlsym(RTLD_DEFAULT,n))c.emplace(n,fn);
     gd_signals(c);
     linker::load_library("libc.so",c);
     if(subway){

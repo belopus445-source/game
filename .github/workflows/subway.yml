@@ -2,7 +2,7 @@ name: Subway Surfers ArkOS input compatibility
 on:
   workflow_dispatch:
   push:
-    paths: ['subway-arkos/**', '.github/workflows/subway.yml']
+    paths: ['subway-arkos/**', 'gdash-arkos/runtime/**', '.github/workflows/subway.yml']
 permissions:
   contents: read
 jobs:
