@@ -40,5 +40,6 @@ jobs:
           unzip -q "$RUNNER_TEMP/game.apk" "assets/bin/Data/boot.config" -d "$RUNNER_TEMP/ss"
           c++ -std=c++17 subway-arkos/test-assets.cpp -o "$RUNNER_TEMP/test-assets"
           "$RUNNER_TEMP/test-assets" "$RUNNER_TEMP/ss/assets"
+          echo "::notice::Unity NDK media imports: $(nm -D --undefined-only "$RUNNER_TEMP/ss/libunity.so" | awk '$2 ~ /^AMedia/ {print $2}' | xargs)"
           set -o pipefail
           timeout 30 build/runtime/gd-load --subway-libs "$RUNNER_TEMP/ss" 2>&1 | tee "$RUNNER_TEMP/ss.log" || { echo "::error::$(tail -c 900 "$RUNNER_TEMP/ss.log" | tr '\n' ' ')"; exit 1; }
