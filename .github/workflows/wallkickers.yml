@@ -25,4 +25,4 @@ jobs:
         run: |
           ln -s "$RUNNER_TEMP/game.apk" "$RUNNER_TEMP/wall/game.apk"
           unzip -q "$RUNNER_TEMP/game.apk" 'assets/*' -d "$RUNNER_TEMP/wall"
-          timeout 60 xvfb-run -a build/gd-load --wall-frames "$RUNNER_TEMP/wall" >player.log 2>&1 || { echo "::error::$(tail -c 2200 player.log|tr '\n' ';')"; exit 1; }
+          SDL_VIDEO_X11_FORCE_EGL=1 LIBGL_ALWAYS_SOFTWARE=1 timeout 60 xvfb-run -a build/gd-load --wall-frames "$RUNNER_TEMP/wall" >player.log 2>&1 || { echo "::error::$(tail -c 2200 player.log|tr '\n' ';')"; exit 1; }
