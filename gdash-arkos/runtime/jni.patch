@@ -1,11 +1,14 @@
+diff --git a/source/jni_fake.c b/source/jni_fake.c
+index c52e550..386c914 100644
 --- a/source/jni_fake.c
 +++ b/source/jni_fake.c
-@@ -21,12 +21,12 @@
+@@ -21,12 +21,13 @@
  #include <limits.h>
  #include <stdarg.h>
  #include <string.h>
 -#include <switch.h>
 +#include <time.h>
++#include <pthread.h>
  
  #include "config.h"
 -#include "game_compat.h"
@@ -16,7 +19,40 @@
  #include "jni_fake.h"
  #include "prefs.h"
  #include "audio.h"
-@@ -375,10 +375,8 @@
+@@ -278,27 +279,27 @@ static const char *obj_str(void *jstr) {
+ #define MAX_IDS 192
+ static FakeID id_pool[MAX_IDS];
+ static int id_count = 0;
+-static Mutex id_lock; // FMOD threads and the GL thread both resolve IDs
++static pthread_mutex_t id_lock = PTHREAD_MUTEX_INITIALIZER; // FMOD threads and the GL thread both resolve IDs
+ 
+ static FakeID *get_id(const char *name, const char *sig) {
+   if (!name) name = "";
+   if (!sig) sig = "";
+-  mutexLock(&id_lock);
++  pthread_mutex_lock(&id_lock);
+   for (int i = 0; i < id_count; i++) {
+     if (!strcmp(id_pool[i].name, name) && !strcmp(id_pool[i].sig, sig)) {
+-      mutexUnlock(&id_lock);
++      pthread_mutex_unlock(&id_lock);
+       return &id_pool[i];
+     }
+   }
+   if (id_count >= MAX_IDS) {
+-    mutexUnlock(&id_lock);
++    pthread_mutex_unlock(&id_lock);
+     return &id_pool[0];
+   }
+   FakeID *id = &id_pool[id_count++];
+   id->tag = TAG_ID;
+   strncpy(id->name, name, sizeof(id->name) - 1);
+   strncpy(id->sig, sig, sizeof(id->sig) - 1);
+-  mutexUnlock(&id_lock);
++  pthread_mutex_unlock(&id_lock);
+   return id;
+ }
+ 
+@@ -375,10 +376,8 @@ static juint call_int(const char *name, va_list va) {
  static int64_t call_long(const char *name, va_list va) {
    (void)va;
    if (!strcmp(name, "uptimeMillis")) {

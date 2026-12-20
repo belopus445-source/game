@@ -40,3 +40,9 @@ jobs:
           timeout 90 xvfb-run -a build/runtime/gd-load --frames "$RUNNER_TEMP/game" 2>&1 | tee "$RUNNER_TEMP/frames.log" || { echo "::error::$(tail -c 1100 "$RUNNER_TEMP/frames.log" | tr '\n' ' ')"; exit 1; }
       - if: always()
         run: test ! -f "$RUNNER_TEMP/load.log" || cat "$RUNNER_TEMP/load.log" >> "$GITHUB_STEP_SUMMARY"
+      - name: Package wrapper only after real frames pass
+        run: gdash-arkos/package.sh build/runtime/gd-load Geometry-Dash-ARM64.zip build/runtime/_deps
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Geometry-Dash-ARM64-test
+          path: Geometry-Dash-ARM64.zip
