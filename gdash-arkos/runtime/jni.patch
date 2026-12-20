@@ -1,0 +1,31 @@
+--- a/source/jni_fake.c
++++ b/source/jni_fake.c
+@@ -21,12 +21,12 @@
+ #include <limits.h>
+ #include <stdarg.h>
+ #include <string.h>
+-#include <switch.h>
++#include <time.h>
+ 
+ #include "config.h"
+-#include "game_compat.h"
++static const char *game_compat_package_name(void){return GD_PACKAGE_NAME;}
+ #include "paths.h"
+-#include "util.h"
++
+ #include "jni_fake.h"
+ #include "prefs.h"
+ #include "audio.h"
+@@ -375,10 +375,8 @@
+ static int64_t call_long(const char *name, va_list va) {
+   (void)va;
+   if (!strcmp(name, "uptimeMillis")) {
+-    static u64 freq = 0;
+-    if (!freq)
+-      freq = armGetSystemTickFreq();
+-    return (int64_t)(armGetSystemTick() / (freq / 1000ull));
++    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
++    return 1000LL * ts.tv_sec + ts.tv_nsec / 1000000;
+   }
+   return 0;
+ }

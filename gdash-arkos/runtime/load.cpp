@@ -4,10 +4,15 @@
 #include <cstring>
 #include <fstream>
 #include <grp.h>
+#include <pwd.h>
+extern "C" int gd_sigsetjmp(void*,int);
+extern "C" void gd_siglongjmp(void*,int);
+static int gd_signbit(double x){return __builtin_signbit(x);}
 #include <vector>
 #include <filesystem>
 #include <unordered_map>
 void init_services();
+void game_paths();int play(void*,void*,const char*,bool);
 void init_gles_imports();
 using Symbols=std::unordered_map<std::string,void*>;
 static int add(int a,int b){return a+b;}
@@ -25,12 +30,15 @@ int main(int argc,char** argv){
         auto result=(int(*)())linker::dlsym(h,"gd_fixture_result");
         return !result||result()!=42;
     }
-    if(std::strcmp(argv[1],"--libraries"))return 2;
+    bool smoke=!std::strcmp(argv[1],"--frames"),run=smoke||!std::strcmp(argv[1],"--play");if(!run&&std::strcmp(argv[1],"--libraries"))return 2;
     auto root=std::filesystem::absolute(argv[2]);
+    if(run){game_paths();shim::rewrite_filesystem_access.emplace_back("file:///android_asset/",(root/"assets").string()+"/");}
     linker::update_LD_LIBRARY_PATH(root.c_str());
     init_services(); init_gles_imports();
     Symbols c;for(auto& s:shim::get_shimmed_symbols())c.emplace(s.name,s.value);
     c.emplace("initgroups",(void*)::initgroups);
+    c.emplace("getpwuid",(void*)::getpwuid); c.emplace("memrchr",::dlsym(RTLD_DEFAULT,"memrchr"));
+    c.emplace("sigsetjmp",(void*)gd_sigsetjmp);c.emplace("siglongjmp",(void*)gd_siglongjmp);c.emplace("__signbit",(void*)gd_signbit);
     linker::load_library("libc.so",c);
     auto fmod=load((root/"libfmod.so").c_str());if(!fmod)return 1;
     // Optional CI diagnostics: report the full set of unresolved strong imports,
@@ -47,5 +55,6 @@ int main(int argc,char** argv){
     auto game=load((root/"libcocos2dcpp.so").c_str()); if(!game)return 1;
     for(auto sym:{"Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeInit","Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeRender"})
         if(!linker::dlsym(game,sym)){std::fprintf(stderr,"Missing %s\n",sym);return 1;}
+    if(run)return play(game,fmod,((root/"assets").string()+"/").c_str(),smoke);
     std::puts("Game exports resolved (no JNI or frame yet)");return 0;
 }

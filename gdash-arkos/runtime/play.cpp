@@ -1,0 +1,43 @@
+#include <mcpelauncher/linker.h>
+#include <SDL.h>
+#include <GLES2/gl2.h>
+#include <algorithm>
+#include <filesystem>
+#include <cstdio>
+#include <cstdlib>
+extern "C" {
+#include "jni_fake.h"
+#include "paths.h"
+#include "prefs.h"
+#include "config.h"
+int net_is_available(){return 0;} const char* net_user_id(){return "";}
+static bool quit=false;
+void gd_request_quit(){quit=true;}
+void gd_open_ime_keyboard(){SDL_StartTextInput();}
+void gd_show_edittext_dialog(const char*,const char*,int){SDL_StartTextInput();}
+}
+template<class F> static F sym(void* h,const char* name){auto p=linker::dlsym(h,name);if(!p){fprintf(stderr,"Missing export %s\n",name);exit(1);}return reinterpret_cast<F>(p);}
+void game_paths(){paths_init(nullptr);std::filesystem::create_directories(path_save());prefs_load(path_prefs());read_config(path_config());}
+int play(void* game,void* fmod,const char* assetRoot,bool smoke){
+ if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER)!=0){fprintf(stderr,"%s\n",SDL_GetError());return 1;}
+ SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_ES);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,2);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,0);SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,16);SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,8);
+ auto w=SDL_CreateWindow("Geometry Dash",0,0,640,480,SDL_WINDOW_OPENGL|(smoke?0:SDL_WINDOW_FULLSCREEN_DESKTOP));auto ctx=w?SDL_GL_CreateContext(w):nullptr;if(!ctx){fprintf(stderr,"GLES: %s\n",SDL_GetError());return 1;}SDL_GL_GetDrawableSize(w,&screen_width,&screen_height);SDL_GL_SetSwapInterval(1);
+ jni_init();for(auto h:{fmod,game}){auto cb=(int(*)(void*,void*))linker::dlsym(h,"JNI_OnLoad");if(cb&&cb(fake_vm,nullptr)<0){fprintf(stderr,"JNI_OnLoad failed\n");return 1;}}
+ auto files=sym<void*(*)()>(game,"_ZN7cocos2d11CCFileUtils15sharedFileUtilsEv")();sym<void(*)(void*,const char*)>(game,"_ZN7cocos2d11CCFileUtils13addSearchPathEPKc")(files,assetRoot);
+ #define N(name) "Java_org_cocos2dx_lib_Cocos2dxRenderer_native" name
+ auto init=sym<void(*)(void*,void*,int,int)>(game,N("Init"));auto frame=sym<void(*)(void*,void*)>(game,N("Render"));
+ using Touch=void(*)(void*,void*,int,float,float,double);auto down=sym<Touch>(game,N("TouchesBegin")),up=sym<Touch>(game,N("TouchesEnd"));auto back=sym<unsigned char(*)(void*,void*,int)>(game,N("KeyDown"));
+ fprintf(stderr,"Calling original nativeInit %dx%d\n",screen_width,screen_height);init(fake_env,nullptr,screen_width,screen_height);SDL_GameController* pad=nullptr;
+ for(int i=0;i<SDL_NumJoysticks()&&!pad;i++)pad=SDL_GameControllerOpen(i);
+ float x=screen_width*.5f,y=screen_height*.5f;bool held=false;Uint32 last=SDL_GetTicks();
+ for(unsigned f=0;!quit;f++){
+ SDL_Event e;while(SDL_PollEvent(&e)){if(e.type==SDL_QUIT)quit=true;if((e.type==SDL_CONTROLLERBUTTONDOWN&&e.cbutton.button==SDL_CONTROLLER_BUTTON_B)||(e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_ESCAPE))back(fake_env,nullptr,4);}
+ auto btn=[&](auto b){return pad&&SDL_GameControllerGetButton(pad,b);};auto keys=SDL_GetKeyboardState(nullptr);if(btn(SDL_CONTROLLER_BUTTON_START)&&btn(SDL_CONTROLLER_BUTTON_BACK))break;
+ auto axis=[&](auto a){int v=pad?SDL_GameControllerGetAxis(pad,a):0;return abs(v)>5000?v/32768.f:0.f;};Uint32 now=SDL_GetTicks();float dt=std::min(.05f,(now-last)*.001f);last=now;
+ x=std::clamp(x+dt*320*(axis(SDL_CONTROLLER_AXIS_LEFTX)+btn(SDL_CONTROLLER_BUTTON_DPAD_RIGHT)-btn(SDL_CONTROLLER_BUTTON_DPAD_LEFT)+keys[SDL_SCANCODE_RIGHT]-keys[SDL_SCANCODE_LEFT]),0.f,float(screen_width-1));y=std::clamp(y+dt*320*(axis(SDL_CONTROLLER_AXIS_LEFTY)+btn(SDL_CONTROLLER_BUTTON_DPAD_DOWN)-btn(SDL_CONTROLLER_BUTTON_DPAD_UP)+keys[SDL_SCANCODE_DOWN]-keys[SDL_SCANCODE_UP]),0.f,float(screen_height-1));
+ bool hit=btn(SDL_CONTROLLER_BUTTON_A)||keys[SDL_SCANCODE_SPACE];if(hit!=held){(hit?down:up)(fake_env,nullptr,0,x,y,now*.001);held=hit;}
+ frame(fake_env,nullptr);
+ if(smoke&&f==119){unsigned char pixels[32*32*4];glReadPixels(screen_width/2-16,screen_height/2-16,32,32,GL_RGBA,GL_UNSIGNED_BYTE,pixels);bool lit=false;for(unsigned i=0;i<sizeof pixels;i+=4)lit|=pixels[i]||pixels[i+1]||pixels[i+2];if(!lit){fprintf(stderr,"No visible centre pixels after 120 frames\n");return 1;}puts("120 original frames, nonblack readback");break;}
+ SDL_GL_SwapWindow(w);if(!smoke)SDL_Delay(1);
+ }return 0;
+}
