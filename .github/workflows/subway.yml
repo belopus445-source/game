@@ -24,6 +24,7 @@ jobs:
   load-arm64:
     runs-on: ubuntu-22.04-arm
     needs: inspect
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,4 +60,6 @@ jobs:
           SDL_VIDEO_X11_FORCE_EGL: 1
         run: |
           set -o pipefail
-          timeout 90 xvfb-run -a build/runtime/gd-load --subway-player "$RUNNER_TEMP/ss" 2>&1 | tee "$RUNNER_TEMP/player.log" || { echo "::error::$(tail -c 1100 "$RUNNER_TEMP/player.log" | tr '\n' ' ')"; exit 1; }
+          ulimit -c 0
+          ulimit -f 16384
+          xvfb-run -a timeout -k 3s 45s build/runtime/gd-load --subway-player "$RUNNER_TEMP/ss" > "$RUNNER_TEMP/player.log" 2>&1 || { echo "::error::$(tail -c 1100 "$RUNNER_TEMP/player.log" | tr '\n' ' ')"; exit 1; }
