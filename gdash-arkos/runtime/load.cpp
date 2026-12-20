@@ -31,7 +31,7 @@ int main(int argc,char** argv){
         auto result=(int(*)())linker::dlsym(h,"gd_fixture_result");
         return !result||result()!=42;
     }
-    bool smoke=!std::strcmp(argv[1],"--frames"),run=smoke||!std::strcmp(argv[1],"--play");if(!run&&std::strcmp(argv[1],"--libraries"))return 2;
+    bool smoke=!std::strcmp(argv[1],"--frames"),run=smoke||!std::strcmp(argv[1],"--play");bool subway=!std::strcmp(argv[1],"--subway-libs");if(!subway&&!run&&std::strcmp(argv[1],"--libraries"))return 2;
     auto root=std::filesystem::absolute(argv[2]);
     if(run){game_paths();shim::rewrite_filesystem_access.emplace_back("file:///android_asset/",(root/"assets").string()+"/");}
     linker::update_LD_LIBRARY_PATH(root.c_str());
@@ -42,6 +42,13 @@ int main(int argc,char** argv){
     c.emplace("sigsetjmp",(void*)gd_sigsetjmp);c.emplace("siglongjmp",(void*)gd_siglongjmp);c.emplace("__signbit",(void*)gd_signbit);
     gd_signals(c);
     linker::load_library("libc.so",c);
+    if(subway){
+        for(auto name:{"libmain.so","libunity.so","libil2cpp.so"}){
+            if(!load((root/name).c_str()))return 1;
+            fprintf(stderr,"Loaded %s\n",name);
+        }
+        return 0; // No Activity, JNI bootstrap or Unity player loop yet.
+    }
     auto fmod=load((root/"libfmod.so").c_str());if(!fmod)return 1;
     // Optional CI diagnostics: report the full set of unresolved strong imports,
     // not just the first failure from the Android linker.
