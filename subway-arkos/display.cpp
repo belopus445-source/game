@@ -5,6 +5,7 @@
 #include <GLES2/gl2.h>
 #include <cstdio>
 #include <string>
+#include <cstring>
 #include <unordered_map>
 extern void* ss_bind_surface(void*,int,int);
 namespace {
@@ -17,8 +18,15 @@ EGLSurface create_window(EGLDisplay d,EGLConfig cfg,EGLNativeWindowType native,c
 }
 EGLBoolean destroy_surface(EGLDisplay d,EGLSurface s){return window&&s==surface&&d==display?EGL_TRUE:eglDestroySurface(d,s);}
 EGLBoolean swap(EGLDisplay d,EGLSurface s){if(window&&d==display&&s==surface){SDL_GL_SwapWindow(window);return EGL_TRUE;}return eglSwapBuffers(d,s);}
+__eglMustCastToProperFunctionPointerType get_proc(const char* name){
+ if(!name)return nullptr;
+ #define LOCAL(n,f) if(!strcmp(name,n))return reinterpret_cast<__eglMustCastToProperFunctionPointerType>(f);
+ LOCAL("eglGetDisplay",get_display) LOCAL("eglCreateWindowSurface",create_window) LOCAL("eglDestroySurface",destroy_surface) LOCAL("eglSwapBuffers",swap)
+ #undef LOCAL
+ return eglGetProcAddress(name);
 }
-void ss_display_imports(std::unordered_map<std::string,void*>& s){s["eglGetDisplay"]=(void*)get_display;s["eglCreateWindowSurface"]=(void*)create_window;s["eglDestroySurface"]=(void*)destroy_surface;s["eglSwapBuffers"]=(void*)swap;}
+}
+void ss_display_imports(std::unordered_map<std::string,void*>& s){s["eglGetProcAddress"]=(void*)get_proc;s["eglGetDisplay"]=(void*)get_display;s["eglCreateWindowSurface"]=(void*)create_window;s["eglDestroySurface"]=(void*)destroy_surface;s["eglSwapBuffers"]=(void*)swap;}
 bool ss_open_display(void* java_surface){
  if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER)<0)return false;
  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_ES);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,0);

@@ -65,7 +65,7 @@ jobs:
           ulimit -c 0
           ulimit -f 16384
           if ! xvfb-run -a timeout -k 3s 60s gdb -q -batch -return-child-result -x subway-arkos/player-debug.gdb --args build/runtime/gd-load --subway-player "$RUNNER_TEMP/ss" > "$RUNNER_TEMP/player.log" 2>&1; then
-            echo "::error::$(grep -vE '^\[New Thread|context fallback|^JNI |^dlsym il2cpp_' "$RUNNER_TEMP/player.log" | tail -c 5900 | tr '\n' ';')"
+            echo "::error::$(grep -vE '^\[New Thread|context fallback|^JNI |^dlsym gl|^dlsym il2cpp_| GL_(OES|EXT|ANGLE)|^\[Thread' "$RUNNER_TEMP/player.log" | tail -c 2800 | tr '\n' ';')"
             exit 1
           fi
           grep -q '120 render calls returned' "$RUNNER_TEMP/player.log"
