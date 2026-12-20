@@ -25,7 +25,7 @@ void dispatch(void* proxy,void* argument,const char* method,const char* signatur
  Obj p;void* reflected;{std::lock_guard<std::mutex> lock(mu);p=get(proxy);if(p.type!="proxy"){fprintf(stderr,"Event: missing proxy for %s\n",method);return;}fprintf(stderr,"Event: dispatch %s %s\n",ss_class(p.iface).c_str(),method);reflected=make({"method",method,p.iface});}
  auto t=*static_cast<void***>(fake_env);auto id=((void*(*)(void*,void*,const char*,const char*))t[33])(fake_env,p.iface,method,signature);{std::lock_guard<std::mutex> lock(mu);objects.at(reflected).iface=id;}
  auto arr=((void*(*)(void*,int,void*,void*))t[172])(fake_env,1,nullptr,argument);
- auto invoke=(Call)ss_native("bitter/jnibridge/JNIBridge","invoke","(JLjava/lang/Class;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;");if(invoke)invoke(fake_env,nullptr,p.value,p.iface,reflected,arr);
+ auto invoke=(Call)ss_native("bitter/jnibridge/JNIBridge","invoke","(JLjava/lang/Class;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;");if(invoke){invoke(fake_env,nullptr,p.value,p.iface,reflected,arr);if(method==std::string("handleMessage"))fprintf(stderr,"Event: handleMessage returned\n");}
 }
 struct Event {Clock::time_point at;void* target;void* arg;bool frame;bool operator<(const Event& x)const{return at>x.at;}};
 struct Queue {std::mutex m;std::condition_variable cv;std::priority_queue<Event> q;bool stop=false;std::thread worker;
@@ -42,6 +42,10 @@ int ss_message_object(void* receiver,const std::string& n,va_list* args,void** o
  if(n=="getLooper"||n=="getMainLooper"){if(!mainLooper)mainLooper=make({"looper"});*out=mainLooper;return 1;}
  if(n=="obtainMessage"&&args&&o.type=="handler"){*out=make({"message","",o.ref,nullptr,va_arg(*args,int)});return 1;}
  if(n=="getInstance" && ss_class(receiver)=="android/view/Choreographer"){if(!choreographer)choreographer=make({"choreographer"});*out=choreographer;return 1;}
+ if(n=="toString" && o.type=="method"){
+  if(o.name=="handleMessage")*out=jni_make_string("public abstract boolean android.os.Handler$Callback.handleMessage(android.os.Message)");
+  else if(o.name=="doFrame")*out=jni_make_string("public abstract void android.view.Choreographer$FrameCallback.doFrame(long)");else return 0;
+  return 1;}
  if(n=="getName" && o.type=="method"){*out=jni_make_string(o.name.c_str());return 1;}
  if(n=="getDeclaringClass" && o.type=="method"){*out=o.ref;return 1;}return 0;}
 extern "C" int ss_event_void(void* receiver,const char* name,va_list* args){std::string n=name;std::lock_guard<std::mutex> l(mu);auto o=get(receiver);if(n=="sendToTarget")fprintf(stderr,"Event: sendToTarget %s\n",o.type.c_str());if(n=="sendToTarget"&&o.type=="message"){queue().push({Clock::now(),o.ref,receiver,false});return 1;}if(n=="postFrameCallback"&&o.type=="choreographer"){queue().push({Clock::now()+std::chrono::milliseconds(16),va_arg(*args,void*),nullptr,true});return 1;}return 0;}
