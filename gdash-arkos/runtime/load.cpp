@@ -44,7 +44,7 @@ int main(int argc,char** argv){
         auto result=(int(*)())linker::dlsym(h,"gd_fixture_result");
         return !result||result()!=42;
     }
-    bool smoke=!std::strcmp(argv[1],"--frames"),run=smoke||!std::strcmp(argv[1],"--play");bool ssplayer=!std::strcmp(argv[1],"--subway-player");bool ssboot=ssplayer||!std::strcmp(argv[1],"--subway-jni");bool plugins=!std::strcmp(argv[1],"--subway-plugins");bool subway=plugins||ssboot||!std::strcmp(argv[1],"--subway-libs");bool wkplay=!strcmp(argv[1],"--wall-frames");bool wall=wkplay||!strcmp(argv[1],"--wall-library");if(!wall&&!subway&&!run&&std::strcmp(argv[1],"--libraries"))return 2;
+    bool smoke=!std::strcmp(argv[1],"--frames"),run=smoke||!std::strcmp(argv[1],"--play");bool ssplayer=!std::strcmp(argv[1],"--subway-player");bool ssboot=ssplayer||!std::strcmp(argv[1],"--subway-jni");bool plugins=!std::strcmp(argv[1],"--subway-plugins");bool subway=plugins||ssboot||!std::strcmp(argv[1],"--subway-libs");bool wkplay=!strcmp(argv[1],"--wall-frames");bool wklive=!strcmp(argv[1],"--wall-play");bool wall=wkplay||wklive||!strcmp(argv[1],"--wall-library");if(!wall&&!subway&&!run&&std::strcmp(argv[1],"--libraries"))return 2;
     auto root=std::filesystem::absolute(argv[2]);
     if(run){game_paths();shim::rewrite_filesystem_access.emplace_back("/data/data/com.robtopx.geometryjump/",std::string(path_save())+"/");shim::rewrite_filesystem_access.emplace_back("file:///android_asset/",(root/"assets").string()+"/");}
     linker::update_LD_LIBRARY_PATH(root.c_str());
@@ -88,7 +88,7 @@ int main(int argc,char** argv){
 #endif
         return ssboot?2:0;
     }
-    if(wall){std::ifstream imports(root/"imports");std::vector<void*> providers;for(auto name:{"libc.so","libm.so","liblog.so","libGLESv2.so","libdl.so"})if(auto h=linker::dlopen(name,RTLD_NOW))providers.push_back(h);std::string n;while(imports>>n){bool found=false;for(auto h:providers)if(linker::dlsym(h,n.c_str())){found=true;break;}if(!found)fprintf(stderr,"MISSING %s\n",n.c_str());}auto h=load((root/"libKumoGame.so").c_str());if(!h)return 1;extern int wk_frames(void*,const std::filesystem::path&);return wkplay?wk_frames(h,root):0;}
+    if(wall){std::ifstream imports(root/"imports");std::vector<void*> providers;for(auto name:{"libc.so","libm.so","liblog.so","libGLESv2.so","libdl.so"})if(auto h=linker::dlopen(name,RTLD_NOW))providers.push_back(h);std::string n;while(imports>>n){bool found=false;for(auto h:providers)if(linker::dlsym(h,n.c_str())){found=true;break;}if(!found)fprintf(stderr,"MISSING %s\n",n.c_str());}auto h=load((root/"libKumoGame.so").c_str());if(!h)return 1;extern int wk_frames(void*,const std::filesystem::path&,bool);return wkplay||wklive?wk_frames(h,root,wkplay):0;}
     auto fmod=load((root/"libfmod.so").c_str());if(!fmod)return 1;
     // Optional CI diagnostics: report the full set of unresolved strong imports,
     // not just the first failure from the Android linker.
