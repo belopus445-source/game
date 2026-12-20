@@ -30,7 +30,11 @@ static void render(void){ink(0x0e1822);RenderClear(ren);ink(0x182935);for(int x=
 #include "blocks.h"
 #include <time.h>
 static glob_t ports; static const char *paths[256]; static int games=2;
+// Tools bundle has its own catalogue; never execute arbitrary Tools scripts.
+static int shelf;
 static void library(void){
+ shelf=getenv("R36S_COLLECTION")!=NULL;
+ if(shelf){static const char *items[]={"../Geometry Dash.sh","../Wall Kickers.sh","../Mesh Workshop.sh","../Motion Lab.sh","../Pocket Mesh.sh","../Brick Run.sh"};for(int i=0;i<6;i++)paths[games++]=items[i];return;}
  if(!glob("../*.sh",0,NULL,&ports))for(size_t i=0;i<ports.gl_pathc&&games<256;i++){
  const char *p=ports.gl_pathv[i];if(strcmp(p,"../Shift Lab.sh"))paths[games++]=p;
  }}
@@ -65,7 +69,7 @@ int main(int argc,char **argv){void *lib=dlopen("libSDL2-2.0.so.0",RTLD_NOW);if(
  if(page){int total=page==1?games+1:3;sel=(sel+total+!!HIT(12)-!!HIT(11))%total;
  if(page==2&&(HIT(1)||HIT(6)||HIT(13)))page=0;
  else if(HIT(0)||HIT(6)){if(sel==total-1)goto done;
- if(page==1&&sel<2){playingBlocks=sel;page=0;}else if(!sel)page=0;else if(page==2){page=1;sel=0;}else{const char *script=paths[sel]+3;Quit();if(chdir(".."))return 1;execl("/bin/bash","bash",script,(char*)NULL);perror(script);return 1;}}
+ if(page==1&&sel<2){playingBlocks=sel;page=0;}else if(!sel)page=0;else if(page==2){page=1;sel=0;}else{if(shelf){Quit();return 40+sel-2;}const char *script=paths[sel]+3;Quit();if(chdir(".."))return 1;execl("/bin/bash","bash",script,(char*)NULL);perror(script);return 1;}}
  if(page)menu(page,sel);else if(playingBlocks)blocksDraw();else render();Delay(16);continue;}
  if(HIT(6)||HIT(13)){page=2;sel=0;held=NULL;continue;}
  if(playingBlocks){if(over){if(HIT(0))blocksNew();}else{
