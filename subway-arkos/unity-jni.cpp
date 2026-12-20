@@ -22,11 +22,13 @@ int ss_jni(void* main,void* unity){jni_init();auto table=*static_cast<void***>(f
  for(auto handle:{main,unity}){auto onload=(int(*)(void*,void*))linker::dlsym(handle,"JNI_OnLoad");if(!onload)continue;int version=onload(fake_vm,nullptr);if(version<0x10001)return 1;}
  fprintf(stderr,"Registered native methods: %zu\n",methods.size());return methods.empty();}
 extern bool ss_open_display(void*);
-int ss_player(){
+extern void ss_context(const char*,void*);
+int ss_player(const char* root){
  auto lookup=[](const char* n,const char* sig)->void*{auto it=methods.find({"com/unity3d/player/UnityPlayer",n,sig});return it==methods.end()?nullptr:it->second;};
  auto init=(void(*)(void*,void*,void*))lookup("initJni","(Landroid/content/Context;)V");auto gfx=(void(*)(void*,void*,int,void*))lookup("nativeRecreateGfxState","(ILandroid/view/Surface;)V");auto focus=(void(*)(void*,void*,unsigned char))lookup("nativeFocusChanged","(Z)V");auto resume=(void(*)(void*,void*))lookup("nativeResume","()V");auto render=(unsigned char(*)(void*,void*))lookup("nativeRender","()Z");
  if(!init||!gfx||!focus||!resume||!render)return 1;
  void* player=jni_make_object("com/unity3d/player/UnityPlayer");void* activity=jni_make_object("com/unity3d/player/UnityPlayerActivity");void* surface=jni_make_object("android/view/Surface");
+ ss_context(root,activity);
  if(!ss_open_display(surface))return 1;
  fprintf(stderr,"Unity lifecycle: initJni\n");init(fake_env,player,activity);
  fprintf(stderr,"Unity lifecycle: surface\n");gfx(fake_env,player,0,surface);

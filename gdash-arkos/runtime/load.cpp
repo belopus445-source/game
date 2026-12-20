@@ -71,7 +71,7 @@ int main(int argc,char** argv){
             fprintf(stderr,"Loaded %s\n",name);
         }
 #ifdef SUBWAY_MEDIA
-        if(ssboot){extern int ss_jni(void*,void*);extern int ss_player();int rc=ss_jni(modules[0],modules[1]);return !rc&&ssplayer?ss_player():rc;}
+        if(ssboot){extern int ss_jni(void*,void*);extern int ss_player(const char*);int rc=ss_jni(modules[0],modules[1]);return !rc&&ssplayer?ss_player(root.c_str()):rc;}
 #endif
         return ssboot?2:0;
     }
