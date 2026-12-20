@@ -23,7 +23,8 @@ jobs:
           unzip -jq "$RUNNER_TEMP/game.apk" lib/arm64-v8a/libfmod.so lib/arm64-v8a/libcocos2dcpp.so -d "$RUNNER_TEMP/game"
       - name: Test original libraries (not a playable build)
         run: |
+          for so in "$RUNNER_TEMP/game/"*.so; do echo "::notice::$(basename "$so") dependencies: $(readelf -d "$so" | grep NEEDED | cut -d'[' -f2 | tr -d ']' | xargs)"; done
           set -o pipefail
-          timeout 30 build/runtime/gd-load --libraries "$RUNNER_TEMP/game" 2>&1 | tee "$RUNNER_TEMP/load.log"
+          timeout 30 build/runtime/gd-load --libraries "$RUNNER_TEMP/game" 2>&1 | tee "$RUNNER_TEMP/load.log" || { echo "::error::$(tail -c 1024 "$RUNNER_TEMP/load.log" | tr '\n' ' ')"; exit 1; }
       - if: always()
         run: test ! -f "$RUNNER_TEMP/load.log" || cat "$RUNNER_TEMP/load.log" >> "$GITHUB_STEP_SUMMARY"
