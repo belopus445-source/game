@@ -43,7 +43,11 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: 1
         run: |
           set -o pipefail
-          timeout 90 xvfb-run -a build/runtime/gd-load --frames "$RUNNER_TEMP/game" 2>&1 | tee "$RUNNER_TEMP/frames.log" || { echo "::error::$(tail -c 1100 "$RUNNER_TEMP/frames.log" | tr '\n' ' ')"; exit 1; }
+          export SDL_VIDEODRIVER=x11
+          for GD_ROUNDTRIP in write read; do
+           export GD_ROUNDTRIP
+           timeout 90 xvfb-run -a build/runtime/gd-load --frames "$RUNNER_TEMP/game" 2>&1 | tee "$RUNNER_TEMP/frames.log" || { echo "::error::$(tail -c 1100 "$RUNNER_TEMP/frames.log" | tr '\n' ' ')"; exit 1; }
+          done
       - if: always()
         run: test ! -f "$RUNNER_TEMP/load.log" || cat "$RUNNER_TEMP/load.log" >> "$GITHUB_STEP_SUMMARY"
       - name: Package wrapper only after real frames pass
@@ -67,4 +71,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           unzip -t Geometry-Dash-ARM64.zip
-          gh release create gd-arkos-v0.2 Geometry-Dash-ARM64.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title 'Geometry Dash — ArkOS ARM64 v0.2' --notes 'No commercial game files included. Tested with the original 2.2.145 ARM64 engine on a Linux ARM64 runner with Mesa GLES2, not on a physical R36S. Extract into ports and place the supported APK in gdash/. See gdash/README.txt.'
+          gh release create gd-arkos-v0.3 Geometry-Dash-ARM64.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title 'Geometry Dash — ArkOS ARM64 v0.3' --notes 'No commercial game files included. Tested with the original 2.2.145 ARM64 engine on a Linux ARM64 runner with Mesa GLES2, not on a physical R36S. Extract into ports and place the supported APK in gdash/. See gdash/README.txt.'

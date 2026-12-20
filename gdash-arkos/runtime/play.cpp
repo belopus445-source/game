@@ -17,7 +17,7 @@ void gd_open_ime_keyboard(){SDL_StartTextInput();}
 void gd_show_edittext_dialog(const char*,const char*,int){SDL_StartTextInput();}
 }
 template<class F> static F sym(void* h,const char* name){auto p=linker::dlsym(h,name);if(!p){fprintf(stderr,"Missing export %s\n",name);exit(1);}return reinterpret_cast<F>(p);}
-void game_paths(){paths_init(nullptr);std::filesystem::create_directories(path_save());prefs_load(path_prefs());read_config(path_config());}
+void game_paths(){paths_init(nullptr);std::filesystem::create_directories(path_save());for(auto name:{"CCGameManager.dat","CCGameManager2.dat","CCGameManager.dat.bak","CCLocalLevels.dat","CCLocalLevels2.dat","CCLocalLevels.dat.bak"}){auto p=std::filesystem::path(path_save())/name;if(auto f=fopen(p.c_str(),"ab"))fclose(f);else {perror(p.c_str());exit(1);}}prefs_load(path_prefs());read_config(path_config());}
 static void draw_cursor(int x,int y){
  GLint box[4];GLfloat clear[4];GLboolean mask[4];GLboolean clipped=glIsEnabled(GL_SCISSOR_TEST);
  glGetIntegerv(GL_SCISSOR_BOX,box);glGetFloatv(GL_COLOR_CLEAR_VALUE,clear);glGetBooleanv(GL_COLOR_WRITEMASK,mask);
@@ -45,7 +45,9 @@ int play(void* game,void* fmod,const char* assetRoot,bool smoke){
  const char* ykey[]={"r36.left.y","r36.right.y","r36.jump.y"};
  float ax[]={.09f,.23f,.85f},ay[]={.86f,.86f,.86f};
  for(int i=0;i<3;i++){ax[i]=screen_width*std::clamp(prefs_get_float(xkey[i],ax[i]),0.f,1.f);ay[i]=screen_height*std::clamp(prefs_get_float(ykey[i],ay[i]),0.f,1.f);}
- unsigned prev=0;
+ auto gm=sym<void*(*)()>(game,"_ZN11GameManager11sharedStateEv");
+ auto save=[&](){auto manager=gm();if(!manager)return false;auto wait=(void(*)(void*,double))linker::dlsym(game,"_ZN8GManager11waitForSaveEd");if(wait)wait(manager,30);sym<void(*)(void*)>(game,"_ZN11GameManager11doQuickSaveEv")(manager);if(wait)wait(manager,30);std::error_code ec;auto size=std::filesystem::file_size(std::filesystem::path(path_save())/"CCGameManager.dat",ec);if(ec||!size){fprintf(stderr,"No game progress file in %s after save\n",path_save());return false;}return true;};
+ Uint32 saved=SDL_GetTicks();unsigned prev=0;
  for(unsigned f=0;!quit;f++){
  SDL_Event e;while(SDL_PollEvent(&e)){if(e.type==SDL_QUIT)quit=true;if((e.type==SDL_CONTROLLERBUTTONDOWN&&e.cbutton.button==SDL_CONTROLLER_BUTTON_B)||(e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_ESCAPE))back(fake_env,nullptr,4);}
  auto btn=[&](auto b){return pad&&SDL_GameControllerGetButton(pad,b);};auto keys=SDL_GetKeyboardState(nullptr);if(btn(SDL_CONTROLLER_BUTTON_START)&&btn(SDL_CONTROLLER_BUTTON_BACK))break;
@@ -65,11 +67,13 @@ int play(void* game,void* fmod,const char* assetRoot,bool smoke){
  }
  frame(fake_env,nullptr);
  if(smoke&&f==119){unsigned char pixels[32*32*4];glReadPixels(screen_width/2-16,screen_height/2-16,32,32,GL_RGBA,GL_UNSIGNED_BYTE,pixels);bool lit=false;for(unsigned i=0;i<sizeof pixels;i+=4)lit|=pixels[i]||pixels[i+1]||pixels[i+2];if(!lit){fprintf(stderr,"No visible centre pixels after 120 frames\n");return 1;}puts("120 original frames, nonblack readback");break;}
+ if(!smoke&&now-saved>=60000){save();saved=now;}
  if(!smoke&&!platform)draw_cursor((int)x,(int)y);
  SDL_GL_SwapWindow(w);if(!smoke)SDL_Delay(1);
  }
- if(!smoke){sym<void(*)(void*,void*)>(game,N("OnPause"))(fake_env,nullptr);
- auto manager=sym<void*(*)()>(game,"_ZN11GameManager11sharedStateEv")();if(manager){sym<void(*)(void*)>(game,"_ZN11GameManager11doQuickSaveEv")(manager);
- auto wait=(void(*)(void*,double))linker::dlsym(game,"_ZN8GManager11waitForSaveEd");if(wait)wait(manager,30.0);}}
+ if(smoke&&getenv("GD_ROUNDTRIP")){
+ auto get=sym<bool(*)(void*,const char*)>(game,"_ZN11GameManager15getGameVariableEPKc");auto set=sym<void(*)(void*,const char*,bool)>(game,"_ZN11GameManager15setGameVariableEPKcb");const char* key="r36s-save-test";
+ if(getenv("GD_ROUNDTRIP")[0]=='r'){if(!get(gm(),key)){fprintf(stderr,"Saved value not restored\n");return 1;}}else{set(gm(),key,true);if(!save())return 1;}
+ }else if(!smoke){if(!save())return 1;sym<void(*)(void*,void*)>(game,N("OnPause"))(fake_env,nullptr);}
  if(pad)SDL_GameControllerClose(pad);return 0;
 }
