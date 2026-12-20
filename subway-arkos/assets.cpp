@@ -41,5 +41,6 @@ void ss_android(const char* root){ss_asset_root(root);std::unordered_map<std::st
 #define ADD(f) s.emplace(#f,(void*)f)
 ADD(AAssetManager_fromJava);ADD(AAssetManager_open);ADD(AAsset_read);ADD(AAsset_close);ADD(AAsset_seek);ADD(AAsset_seek64);ADD(AAsset_getLength);ADD(AAsset_getLength64);ADD(AAsset_getRemainingLength);ADD(AAsset_getRemainingLength64);ADD(AAsset_getBuffer);ADD(AAsset_openFileDescriptor);ADD(AAsset_openFileDescriptor64);ADD(AAssetManager_openDir);ADD(AAssetDir_getNextFileName);ADD(AAssetDir_rewind);ADD(AAssetDir_close);
 #undef ADD
+extern void ss_android_platform(std::unordered_map<std::string,void*>&);ss_android_platform(s);
 linker::load_library("libandroid.so",s);}
 #endif

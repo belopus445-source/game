@@ -8,7 +8,7 @@ FetchContent_Declare(androidlink GIT_REPOSITORY https://github.com/minecraft-lin
 set(IS_64BIT TRUE)
 FetchContent_MakeAvailable(logger bionicshim androidlink)
 add_executable(gd-load load.cpp services.cpp gles.cpp jump.c jump-arm64.S signals.cpp)
-target_sources(gd-load PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../subway-arkos/assets.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../../subway-arkos/egl.cpp)
+target_sources(gd-load PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../subway-arkos/assets.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../../subway-arkos/egl.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../../subway-arkos/platform.cpp)
 target_include_directories(gd-load PRIVATE ${androidlink_SOURCE_DIR})
 target_link_libraries(gd-load PRIVATE linker libc-shim dl)
 add_library(gdtest SHARED test-import.c)
