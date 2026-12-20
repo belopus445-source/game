@@ -21,3 +21,9 @@ jobs:
           unzip -jq "$RUNNER_TEMP/game.apk" lib/arm64-v8a/libKumoGame.so -d "$RUNNER_TEMP/wall"
           nm -D --undefined-only "$RUNNER_TEMP/wall/libKumoGame.so" | awk '$1=="U"{sub(/@.*/,"",$2);print $2}' > "$RUNNER_TEMP/wall/imports"
           timeout 30 build/gd-load --wall-library "$RUNNER_TEMP/wall" 2>log || { echo "::error::$(tail -c 3000 log | tr '\n' ';')"; exit 1; }
+      - name: Inspect native lifecycle call sites
+        run: |
+          curl -fsSL https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip -o /tmp/jadx.zip
+          unzip -q /tmp/jadx.zip -d /tmp/jadx
+          /tmp/jadx/bin/jadx -j 2 --no-res --no-debug-info -d /tmp/java "$RUNNER_TEMP/game.apk" || test -d /tmp/java/sources
+          echo "::notice::$(grep -r -B8 'NativeInterface.NativeInit(' /tmp/java/sources |tail -c 2500 |tr '\n' ';')"

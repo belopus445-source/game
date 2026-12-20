@@ -55,7 +55,7 @@ int main(int argc,char** argv){
     c.emplace("sigsetjmp",(void*)gd_sigsetjmp);c.emplace("siglongjmp",(void*)gd_siglongjmp);c.emplace("__signbit",(void*)gd_signbit);
     if(subway){c.emplace("sem_getvalue",(void*)::sem_getvalue);c.emplace("__umask_chk",(void*)ss_umask_chk);}
     if(subway)for(auto n:{"inotify_init","inotify_init1","inotify_add_watch","inotify_rm_watch","div","futimens","flock","lldiv","ptrace","sigaltstack","statfs","strcasestr"})if(auto fn=::dlsym(RTLD_DEFAULT,n))c.emplace(n,fn);
-    if(wall)if(auto fn=::dlsym(RTLD_DEFAULT,"__readlink_chk"))c.emplace("__readlink_chk",fn);
+    if(wall){c.emplace("__umask_chk",(void*)ss_umask_chk);for(auto n:{"__readlink_chk","statfs","fstatfs","posix_fadvise"})if(auto fn=::dlsym(RTLD_DEFAULT,n))c.emplace(n,fn); }
     gd_signals(c);
     linker::load_library("libc.so",c);
     if(subway){
