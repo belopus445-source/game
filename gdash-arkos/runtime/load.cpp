@@ -20,6 +20,7 @@ static int gd_signbit(double x){return __builtin_signbit(x);}
 #include <filesystem>
 #include <unordered_map>
 void init_services();
+extern "C" const char* path_save(void);
 void game_paths();int play(void*,void*,const char*,bool);
 void init_gles_imports();
 void ss_android(const char*); void ss_egl();
@@ -45,7 +46,7 @@ int main(int argc,char** argv){
     }
     bool smoke=!std::strcmp(argv[1],"--frames"),run=smoke||!std::strcmp(argv[1],"--play");bool ssplayer=!std::strcmp(argv[1],"--subway-player");bool ssboot=ssplayer||!std::strcmp(argv[1],"--subway-jni");bool plugins=!std::strcmp(argv[1],"--subway-plugins");bool subway=plugins||ssboot||!std::strcmp(argv[1],"--subway-libs");if(!subway&&!run&&std::strcmp(argv[1],"--libraries"))return 2;
     auto root=std::filesystem::absolute(argv[2]);
-    if(run){game_paths();shim::rewrite_filesystem_access.emplace_back("file:///android_asset/",(root/"assets").string()+"/");}
+    if(run){game_paths();shim::rewrite_filesystem_access.emplace_back("/data/data/com.robtopx.geometryjump/",std::string(path_save())+"/");shim::rewrite_filesystem_access.emplace_back("file:///android_asset/",(root/"assets").string()+"/");}
     linker::update_LD_LIBRARY_PATH(root.c_str());
     init_services(); init_gles_imports();
     Symbols c;for(auto& s:shim::get_shimmed_symbols())c.emplace(s.name,s.value);
