@@ -54,6 +54,8 @@ jobs:
           echo "::notice::$(grep -E 'Registered native|JNI .* (nativeRender|nativeRecreateGfxState|initJni|nativeUnitySendMessage|nativeResume|nativeFocusChanged)' "$RUNNER_TEMP/ss-jni.log" | tr '\n' ';')"
       - name: Verify Android-window to SDL/GLES3 presentation (not a game frame)
         run: LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEO_X11_FORCE_EGL=1 xvfb-run -a build/runtime/gd-load --subway-display-test .
+      - name: Verify IL2CPP signal mask ABI
+        run: c++ -std=c++17 -pthread gdash-arkos/runtime/signals.cpp subway-arkos/test-sigmask.cpp -o "$RUNNER_TEMP/test-sigmask" && "$RUNNER_TEMP/test-sigmask"
       - name: Exercise original player lifecycle (experimental, not a release)
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
