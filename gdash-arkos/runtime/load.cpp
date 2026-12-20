@@ -15,6 +15,7 @@ void init_services();
 void game_paths();int play(void*,void*,const char*,bool);
 void init_gles_imports();
 using Symbols=std::unordered_map<std::string,void*>;
+void gd_signals(Symbols&);
 static int add(int a,int b){return a+b;}
 static void* load(const char* path){
     void* h=linker::dlopen(path,RTLD_NOW|RTLD_GLOBAL);
@@ -39,6 +40,7 @@ int main(int argc,char** argv){
     c.emplace("initgroups",(void*)::initgroups);
     c.emplace("getpwuid",(void*)::getpwuid); c.emplace("memrchr",::dlsym(RTLD_DEFAULT,"memrchr"));
     c.emplace("sigsetjmp",(void*)gd_sigsetjmp);c.emplace("siglongjmp",(void*)gd_siglongjmp);c.emplace("__signbit",(void*)gd_signbit);
+    gd_signals(c);
     linker::load_library("libc.so",c);
     auto fmod=load((root/"libfmod.so").c_str());if(!fmod)return 1;
     // Optional CI diagnostics: report the full set of unresolved strong imports,
