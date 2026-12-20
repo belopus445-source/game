@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <unordered_map>
 void init_services();
+void init_gles_imports();
 using Symbols=std::unordered_map<std::string,void*>;
 static int add(int a,int b){return a+b;}
 static void* load(const char* path){
@@ -24,7 +25,7 @@ int main(int argc,char** argv){
     if(std::strcmp(argv[1],"--libraries"))return 2;
     auto root=std::filesystem::absolute(argv[2]);
     linker::update_LD_LIBRARY_PATH(root.c_str());
-    init_services();
+    init_services(); init_gles_imports();
     Symbols c;for(auto& s:shim::get_shimmed_symbols())c.emplace(s.name,s.value);
     linker::load_library("libc.so",c);
     if(!load((root/"libfmod.so").c_str()))return 1;

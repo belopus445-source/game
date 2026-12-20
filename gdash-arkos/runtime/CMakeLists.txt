@@ -7,7 +7,7 @@ FetchContent_Declare(bionicshim GIT_REPOSITORY https://github.com/minecraft-linu
 FetchContent_Declare(androidlink GIT_REPOSITORY https://github.com/minecraft-linux/mcpelauncher-linker GIT_TAG 1ac3ea6c1cf4f73a84d73f0bff510fba94a7d0f2)
 set(IS_64BIT TRUE)
 FetchContent_MakeAvailable(logger bionicshim androidlink)
-add_executable(gd-load load.cpp services.cpp)
+add_executable(gd-load load.cpp services.cpp gles.cpp)
 target_include_directories(gd-load PRIVATE ${androidlink_SOURCE_DIR})
 target_link_libraries(gd-load PRIVATE linker libc-shim dl)
 add_library(gdtest SHARED test-import.c)
