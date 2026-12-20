@@ -1,0 +1,15 @@
+name: Inspect original Wall Kickers for ArkOS
+on:
+  workflow_dispatch:
+  push:
+    paths: ['wallkickers/**', '.github/workflows/wallkickers.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-22.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -fLsS --retry 2 'https://github.com/belopus445-source/game/releases/download/ssapk/jenkins-WallKickers-69.apk' -o "$RUNNER_TEMP/game.apk"
+          bash wallkickers/inspect.sh "$RUNNER_TEMP/game.apk"
