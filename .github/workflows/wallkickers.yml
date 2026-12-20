@@ -23,6 +23,6 @@ jobs:
           timeout 30 build/gd-load --wall-library "$RUNNER_TEMP/wall" 2>log || { echo "::error::$(tail -c 3000 log | tr '\n' ';')"; exit 1; }
       - name: Test original player on GLES
         run: |
-          ln -s "$RUNNER_TEMP/game.apk" "$RUNNER_TEMP/wall/game.apk"
           unzip -q "$RUNNER_TEMP/game.apk" 'assets/*' -d "$RUNNER_TEMP/wall"
+          (cd "$RUNNER_TEMP/wall/assets" && zip -q -0 -r ../game.apk .)
           SDL_VIDEO_X11_FORCE_EGL=1 LIBGL_ALWAYS_SOFTWARE=1 timeout 60 xvfb-run -a build/gd-load --wall-frames "$RUNNER_TEMP/wall" >player.log 2>&1 || { echo "::error::$(tail -c 2200 player.log|tr '\n' ';')"; exit 1; }
