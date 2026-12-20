@@ -39,7 +39,7 @@ int main(int argc,char** argv){
         auto result=(int(*)())linker::dlsym(h,"gd_fixture_result");
         return !result||result()!=42;
     }
-    bool smoke=!std::strcmp(argv[1],"--frames"),run=smoke||!std::strcmp(argv[1],"--play");bool subway=!std::strcmp(argv[1],"--subway-libs");if(!subway&&!run&&std::strcmp(argv[1],"--libraries"))return 2;
+    bool smoke=!std::strcmp(argv[1],"--frames"),run=smoke||!std::strcmp(argv[1],"--play");bool ssboot=!std::strcmp(argv[1],"--subway-jni");bool subway=ssboot||!std::strcmp(argv[1],"--subway-libs");if(!subway&&!run&&std::strcmp(argv[1],"--libraries"))return 2;
     auto root=std::filesystem::absolute(argv[2]);
     if(run){game_paths();shim::rewrite_filesystem_access.emplace_back("file:///android_asset/",(root/"assets").string()+"/");}
     linker::update_LD_LIBRARY_PATH(root.c_str());
@@ -57,16 +57,20 @@ int main(int argc,char** argv){
 #ifdef SUBWAY_MEDIA
         extern void ss_media();ss_media();
 #endif
+        void* modules[3]={};int index=0;
         for(auto name:{"libmain.so","libunity.so","libil2cpp.so"}){
             if(strcmp(name,"libmain.so")){
                 std::ifstream list(root/(std::string(name)+".imports"));std::vector<void*> handles;
                 for(auto provider:{"libmain.so","libandroid.so","libmediandk.so","libEGL.so","liblog.so","libm.so","libdl.so","libz.so","libc.so"})if(auto h=linker::dlopen(provider,RTLD_NOW))handles.push_back(h);
                 std::string symbol;while(list>>symbol){bool present=false;for(auto h:handles)if(linker::dlsym(h,symbol.c_str())){present=true;break;}if(!present)fprintf(stderr,"MISSING %s\n",symbol.c_str());}
             }
-            if(!load((root/name).c_str()))return 1;
+            if(!(modules[index++]=load((root/name).c_str())))return 1;
             fprintf(stderr,"Loaded %s\n",name);
         }
-        return 0; // No Activity, JNI bootstrap or Unity player loop yet.
+#ifdef SUBWAY_MEDIA
+        if(ssboot){extern int ss_jni(void*,void*);return ss_jni(modules[0],modules[1]);}
+#endif
+        return ssboot?2:0;
     }
     auto fmod=load((root/"libfmod.so").c_str());if(!fmod)return 1;
     // Optional CI diagnostics: report the full set of unresolved strong imports,
