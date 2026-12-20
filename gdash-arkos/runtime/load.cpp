@@ -14,6 +14,7 @@ static int gd_signbit(double x){return __builtin_signbit(x);}
 void init_services();
 void game_paths();int play(void*,void*,const char*,bool);
 void init_gles_imports();
+void ss_android(const char*);
 using Symbols=std::unordered_map<std::string,void*>;
 void gd_signals(Symbols&);
 static int add(int a,int b){return a+b;}
@@ -43,6 +44,7 @@ int main(int argc,char** argv){
     gd_signals(c);
     linker::load_library("libc.so",c);
     if(subway){
+        ss_android((root/"assets").c_str());
         for(auto name:{"libmain.so","libunity.so","libil2cpp.so"}){
             if(!load((root/name).c_str()))return 1;
             fprintf(stderr,"Loaded %s\n",name);

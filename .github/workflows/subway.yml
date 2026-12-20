@@ -37,5 +37,8 @@ jobs:
           echo "94f79e8abf1fc1de68644c9625db5bf57fb2cef5a0d6ae12206cea8618eed814  $RUNNER_TEMP/game.apk" | sha256sum -c
           mkdir "$RUNNER_TEMP/ss"
           unzip -jq "$RUNNER_TEMP/game.apk" 'lib/arm64-v8a/*.so' -d "$RUNNER_TEMP/ss"
+          unzip -q "$RUNNER_TEMP/game.apk" "assets/bin/Data/boot.config" -d "$RUNNER_TEMP/ss"
+          c++ -std=c++17 subway-arkos/test-assets.cpp -o "$RUNNER_TEMP/test-assets"
+          "$RUNNER_TEMP/test-assets" "$RUNNER_TEMP/ss/assets"
           set -o pipefail
           timeout 30 build/runtime/gd-load --subway-libs "$RUNNER_TEMP/ss" 2>&1 | tee "$RUNNER_TEMP/ss.log" || { echo "::error::$(tail -c 900 "$RUNNER_TEMP/ss.log" | tr '\n' ' ')"; exit 1; }
