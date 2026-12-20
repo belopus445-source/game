@@ -5,10 +5,10 @@
  }
  
 -static void *call_object(const char *name, va_list va) {
-+extern int ss_context_object(void*,const char*,const char*,void**) __attribute__((weak));
++extern int ss_context_object(void*,const char*,const char*,void**,va_list*) __attribute__((weak));
 +static void *call_object(void* obj,const char *name,const char* sig, va_list va) {
 +  void* result=NULL;
-+  if(ss_context_object && ss_context_object(obj,name,sig,&result))return result;
++  if(ss_context_object && ss_context_object(obj,name,sig,&result,&va))return result;
    // nativeInit-era plumbing some builds walk: keep non-NULL
    if (!strcmp(name, "getClassLoader"))
      return jni_make_object("ClassLoader");
@@ -45,7 +45,7 @@
  
  static void *j_GetObjectField(void *env, void *obj, FakeID *id) {
 -  (void)env; (void)obj; return get_object_field(id->name);
-+  void* result=NULL; if(ss_context_object && ss_context_object(obj,id->name,id->sig,&result))return result;
++  void* result=NULL; if(ss_context_object && ss_context_object(obj,id->name,id->sig,&result,NULL))return result;
 +  (void)env; return get_object_field(id->name);
  }
  static juint j_GetIntField(void *env, void *obj, FakeID *id) {
