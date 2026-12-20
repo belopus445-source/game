@@ -15,7 +15,8 @@ SDL_Window* window; SDL_GLContext bootstrap; EGLDisplay display; EGLSurface surf
 void* token;EGLint config_id;
 EGLDisplay get_display(EGLNativeDisplayType d){return window&&d==EGL_DEFAULT_DISPLAY?display:eglGetDisplay(d);}
 EGLSurface create_window(EGLDisplay d,EGLConfig cfg,EGLNativeWindowType native,const EGLint*){
- EGLint id=0;if(!window||d!=display||(void*)native!=token||!eglGetConfigAttrib(d,cfg,EGL_CONFIG_ID,&id)||id!=config_id)return EGL_NO_SURFACE;
+ EGLint id=0;if(!window||d!=display||(void*)native!=token||!eglGetConfigAttrib(d,cfg,EGL_CONFIG_ID,&id)||id!=config_id){fprintf(stderr,"SDL surface request rejected (display=%d token=%d config=%d SDL=%d)\n",d==display,(void*)native==token,id,config_id);return EGL_NO_SURFACE;}
+ fprintf(stderr,"SDL surface attached config=%d\n",id);
  return surface;
 }
 EGLBoolean destroy_surface(EGLDisplay d,EGLSurface s){return window&&s==surface&&d==display?EGL_TRUE:eglDestroySurface(d,s);}

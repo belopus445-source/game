@@ -71,6 +71,8 @@ jobs:
           ulimit -c 0
           ulimit -f 16384
           if ! xvfb-run -a timeout -k 3s 60s gdb -q -batch -return-child-result -x subway-arkos/player-debug.gdb --args build/runtime/gd-load --subway-player "$RUNNER_TEMP/ss" > "$RUNNER_TEMP/player.log" 2>&1; then
+            echo "::notice::$(grep -E '^JNI com/unity3d/player/UnityPlayer |^SDL surface' "$RUNNER_TEMP/player.log" | cut -c5- | sed 's@com/unity3d/player/UnityPlayer @@' | tail -c 3200 | tr '\n' ';')"
+            echo "::notice::$(grep 'context fallback' "$RUNNER_TEMP/player.log" | tail -24 | tr '\n' ';')"
             echo "::error::$(grep -vE '^\[New Thread|context fallback|^JNI |^dlsym gl|^dlsym il2cpp_| GL_(OES|EXT|ANGLE)|^\[Thread' "$RUNNER_TEMP/player.log" | tail -c 2800 | tr '\n' ';')"
             exit 1
           fi
