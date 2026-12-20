@@ -1,0 +1,29 @@
+name: GD Android linker on Linux ARM64
+on:
+  workflow_dispatch:
+  push:
+    paths: ['gdash-arkos/runtime/**', '.github/workflows/gdash-runtime.yml']
+permissions:
+  contents: read
+jobs:
+  load:
+    runs-on: ubuntu-22.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: CC=clang CXX=clang++ cmake -S gdash-arkos/runtime -B build/runtime -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build/runtime -j 3
+      - run: ctest --test-dir build/runtime --output-on-failure
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download gdapk --pattern '*.apk' --output "$RUNNER_TEMP/game.apk"
+          mkdir "$RUNNER_TEMP/game"
+          unzip -jq "$RUNNER_TEMP/game.apk" lib/arm64-v8a/libfmod.so lib/arm64-v8a/libcocos2dcpp.so -d "$RUNNER_TEMP/game"
+      - name: Test original libraries (not a playable build)
+        run: |
+          set -o pipefail
+          timeout 30 build/runtime/gd-load --libraries "$RUNNER_TEMP/game" 2>&1 | tee "$RUNNER_TEMP/load.log"
+      - if: always()
+        run: test ! -f "$RUNNER_TEMP/load.log" || cat "$RUNNER_TEMP/load.log" >> "$GITHUB_STEP_SUMMARY"
