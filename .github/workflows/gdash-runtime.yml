@@ -8,20 +8,26 @@ permissions:
 jobs:
   load:
     runs-on: ubuntu-22.04-arm
+    container:
+      image: ubuntu:20.04
+      env:
+        DEBIAN_FRONTEND: noninteractive
+    defaults:
+      run:
+        shell: bash
     steps:
+      - run: apt-get update -qq && apt-get install -y --no-install-recommends git ca-certificates curl python3 clang-12 build-essential cmake ninja-build zlib1g-dev libsdl2-dev libgles2-mesa-dev libgl1-mesa-dri xvfb xauth unzip zip gdb
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: sudo apt-get update -qq && sudo apt-get install -y libsdl2-dev libgles2-mesa-dev libgl1-mesa-dri xvfb xauth
-      - run: CC=clang CXX=clang++ cmake -S gdash-arkos/runtime -B build/runtime -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - run: CC=clang-12 CXX=clang++-12 cmake -S gdash-arkos/runtime -B build/runtime -G Ninja -DCMAKE_BUILD_TYPE=Release
       - run: |
           set -o pipefail
           cmake --build build/runtime -j 3 2>&1 | tee "$RUNNER_TEMP/cc.log" || { echo "::error::$(grep -Ei 'error:|undefined reference' "$RUNNER_TEMP/cc.log" | head -8 | tr '\n' ' ')"; exit 1; }
-      - run: ctest --test-dir build/runtime --output-on-failure
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download gdapk --pattern '*.apk' --output "$RUNNER_TEMP/game.apk"
+      - run: cd build/runtime && ctest --output-on-failure
+      - run: |
+          curl -fsSL --retry 2 'https://github.com/belopus445-source/game/releases/download/gdapk/APK._geometry-dash_v.2.2.145_.androidapplications.store._2.apk' -o "$RUNNER_TEMP/game.apk"
+          echo "38aaddee19729e64f49b30e2c5fb7ce2846bd00b941f1acc79886372e262524b  $RUNNER_TEMP/game.apk" | sha256sum -c
           mkdir "$RUNNER_TEMP/game"
           unzip -jq "$RUNNER_TEMP/game.apk" lib/arm64-v8a/libfmod.so lib/arm64-v8a/libcocos2dcpp.so -d "$RUNNER_TEMP/game"
           unzip -q "$RUNNER_TEMP/game.apk" "assets/*" -d "$RUNNER_TEMP/game"

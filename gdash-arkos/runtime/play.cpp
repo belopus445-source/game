@@ -18,6 +18,13 @@ void gd_show_edittext_dialog(const char*,const char*,int){SDL_StartTextInput();}
 }
 template<class F> static F sym(void* h,const char* name){auto p=linker::dlsym(h,name);if(!p){fprintf(stderr,"Missing export %s\n",name);exit(1);}return reinterpret_cast<F>(p);}
 void game_paths(){paths_init(nullptr);std::filesystem::create_directories(path_save());prefs_load(path_prefs());read_config(path_config());}
+static void draw_cursor(int x,int y){
+ GLint box[4];GLfloat clear[4];GLboolean mask[4];GLboolean clipped=glIsEnabled(GL_SCISSOR_TEST);
+ glGetIntegerv(GL_SCISSOR_BOX,box);glGetFloatv(GL_COLOR_CLEAR_VALUE,clear);glGetBooleanv(GL_COLOR_WRITEMASK,mask);
+ glEnable(GL_SCISSOR_TEST);glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);y=screen_height-1-y;
+ for(int i=0;i<2;i++){int thick=3-2*i;glClearColor(i,i,i,1);glScissor(x-7,y-thick/2,15,thick);glClear(GL_COLOR_BUFFER_BIT);glScissor(x-thick/2,y-7,thick,15);glClear(GL_COLOR_BUFFER_BIT);}
+ glClearColor(clear[0],clear[1],clear[2],clear[3]);glColorMask(mask[0],mask[1],mask[2],mask[3]);glScissor(box[0],box[1],box[2],box[3]);if(!clipped)glDisable(GL_SCISSOR_TEST);
+}
 int play(void* game,void* fmod,const char* assetRoot,bool smoke){
  if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER)!=0){fprintf(stderr,"%s\n",SDL_GetError());return 1;}
  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_ES);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,2);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,0);SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,16);SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,8);
@@ -38,6 +45,7 @@ int play(void* game,void* fmod,const char* assetRoot,bool smoke){
  bool hit=btn(SDL_CONTROLLER_BUTTON_A)||keys[SDL_SCANCODE_SPACE];if(hit!=held){(hit?down:up)(fake_env,nullptr,0,x,y,now*.001);held=hit;}
  frame(fake_env,nullptr);
  if(smoke&&f==119){unsigned char pixels[32*32*4];glReadPixels(screen_width/2-16,screen_height/2-16,32,32,GL_RGBA,GL_UNSIGNED_BYTE,pixels);bool lit=false;for(unsigned i=0;i<sizeof pixels;i+=4)lit|=pixels[i]||pixels[i+1]||pixels[i+2];if(!lit){fprintf(stderr,"No visible centre pixels after 120 frames\n");return 1;}puts("120 original frames, nonblack readback");break;}
+ if(!smoke)draw_cursor((int)x,(int)y);
  SDL_GL_SwapWindow(w);if(!smoke)SDL_Delay(1);
  }return 0;
 }
