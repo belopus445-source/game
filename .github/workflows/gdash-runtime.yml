@@ -12,6 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y libgles2
       - run: CC=clang CXX=clang++ cmake -S gdash-arkos/runtime -B build/runtime -G Ninja -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build/runtime -j 3
       - run: ctest --test-dir build/runtime --output-on-failure
