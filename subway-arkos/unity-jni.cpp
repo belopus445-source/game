@@ -21,6 +21,7 @@ int reg(void*,void* cls,const Native* native,int n){std::lock_guard<std::mutex> 
 int ss_jni(void* main,void* unity,void* il2cpp){jni_init();auto table=*static_cast<void***>(fake_env);base_find=(decltype(base_find))table[6];table[6]=(void*)find;table[215]=(void*)reg;
  for(auto handle:{main,unity,il2cpp}){auto onload=(int(*)(void*,void*))linker::dlsym(handle,"JNI_OnLoad");if(!onload)continue;int version=onload(fake_vm,nullptr);if(version<0x10001)return 1;}
  fprintf(stderr,"Registered native methods: %zu\n",methods.size());return methods.empty();}
+extern void ss_watch_frames();extern bool ss_visible_frame();
 extern bool ss_open_display(void*);
 extern void ss_context(const char*,void*);
 int ss_player(const char* root){
@@ -30,9 +31,10 @@ int ss_player(const char* root){
  void* player=jni_make_object("com/unity3d/player/UnityPlayer");void* activity=jni_make_object("com/unity3d/player/UnityPlayerActivity");void* surface=jni_make_object("android/view/Surface");
  ss_context(root,activity);
  if(!ss_open_display(surface))return 1;
+ ss_watch_frames();
  fprintf(stderr,"Unity lifecycle: initJni\n");init(fake_env,player,activity);
  fprintf(stderr,"Unity lifecycle: surface\n");gfx(fake_env,player,0,surface);
  fprintf(stderr,"Unity lifecycle: resume\n");resume(fake_env,player);focus(fake_env,player,1);
- fprintf(stderr,"Unity lifecycle: render\n");for(unsigned i=0;i<120;i++)if(!render(fake_env,player)){fprintf(stderr,"Player requested shutdown, frame %u\n",i);return 1;}
- fprintf(stderr,"120 render calls returned; visible content not yet verified\n");return 0;
+ fprintf(stderr,"Unity lifecycle: render\n");for(unsigned i=0;i<120;i++){if(i<3||i%30==0)fprintf(stderr,"Unity render call %u\n",i);if(!render(fake_env,player)){fprintf(stderr,"Player requested shutdown, frame %u\n",i);return 1;}}
+ if(!ss_visible_frame()){fprintf(stderr,"No detailed frame presented\n");return 1;} fprintf(stderr,"120 render calls returned with visible content\n");return 0;
 }

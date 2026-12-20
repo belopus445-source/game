@@ -56,6 +56,11 @@ jobs:
         run: LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEO_X11_FORCE_EGL=1 xvfb-run -a build/runtime/gd-load --subway-display-test .
       - name: Verify IL2CPP signal mask ABI
         run: c++ -std=c++17 -pthread gdash-arkos/runtime/signals.cpp subway-arkos/test-sigmask.cpp -o "$RUNNER_TEMP/test-sigmask" && "$RUNNER_TEMP/test-sigmask"
+      - name: Diagnose optional Firebase module loading separately from player startup
+        run: |
+          if ! timeout -k 2 15 build/runtime/gd-load --subway-plugins "$RUNNER_TEMP/ss" > "$RUNNER_TEMP/plugins.log" 2>&1; then
+            echo "::warning::$(tail -c 600 "$RUNNER_TEMP/plugins.log" | tr '\n' ' ')"
+          fi
       - name: Exercise original player lifecycle (experimental, not a release)
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
