@@ -72,6 +72,7 @@ jobs:
           ulimit -f 16384
           if ! xvfb-run -a timeout -k 3s 60s gdb -q -batch -return-child-result -x subway-arkos/player-debug.gdb --args build/runtime/gd-load --subway-player "$RUNNER_TEMP/ss" > "$RUNNER_TEMP/player.log" 2>&1; then
             echo "::notice::$(grep -E '^JNI com/unity3d/player/UnityPlayer |^SDL surface' "$RUNNER_TEMP/player.log" | cut -c5- | sed 's@com/unity3d/player/UnityPlayer @@' | tail -c 3200 | tr '\n' ';')"
+            echo "::notice::$(grep '^STACK ' "$RUNNER_TEMP/player.log" | tail -c 2600 | tr '\n' ';')"
             echo "::notice::$(grep -E '^Event:' "$RUNNER_TEMP/player.log" | tail -20 | tr '\n' ';')"
             echo "::notice::$(grep -E '^JNI lookup' "$RUNNER_TEMP/player.log" | tail -40 | tr '\n' ';')"
             echo "::notice::$(grep -E '^JNI ' "$RUNNER_TEMP/ss-jni.log" | grep -v UnityPlayer | tail -24 | tr '\n' ';')"

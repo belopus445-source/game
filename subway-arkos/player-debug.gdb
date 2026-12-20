@@ -8,3 +8,12 @@ handle SIGALRM stop print nopass
 run
 thread 1
 bt 12
+python
+for t in gdb.selected_inferior().threads():
+    if t.name and any(n in t.name for n in ('Gfx','Render','UnityMain','SSHandler','Swappy')):
+        t.switch()
+        fs=[]; f=gdb.newest_frame()
+        while f and len(fs)<10:
+            fs.append(f.name() or '?'); f=f.older()
+        print('STACK %s: %s' % (t.name,' -> '.join(fs)))
+end

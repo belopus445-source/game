@@ -4,9 +4,12 @@
 #include <condition_variable>
 #include <cstdarg>
 #include <cstdio>
+#include <cstring>
+#include <strings.h>
 #include <map>
 #include <mutex>
 #include <queue>
+#include <pthread.h>
 #include <string>
 #include <thread>
 extern "C" {
@@ -30,11 +33,16 @@ void dispatch(void* proxy,void* argument,const char* method,const char* signatur
 struct Event {Clock::time_point at;void* target;void* arg;bool frame;bool operator<(const Event& x)const{return at>x.at;}};
 struct Queue {std::mutex m;std::condition_variable cv;std::priority_queue<Event> q;bool stop=false;std::thread worker;
  Queue():worker([this]{loop();}){} ~Queue(){ {std::lock_guard<std::mutex> l(m);stop=true;}cv.notify_all();worker.join();}
- void loop(){std::unique_lock<std::mutex> l(m);while(!stop){if(q.empty()){cv.wait(l);continue;}auto e=q.top();if(Clock::now()<e.at){cv.wait_until(l,e.at);continue;}q.pop();l.unlock();if(e.frame){auto ns=std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count();{std::lock_guard<std::mutex> k(mu);e.arg=make({"long","",nullptr,nullptr,ns});}dispatch(e.target,e.arg,"doFrame","(J)V");}else dispatch(e.target,e.arg,"handleMessage","(Landroid/os/Message;)Z");l.lock();}}
+ void loop(){pthread_setname_np(pthread_self(),"SSHandler");std::unique_lock<std::mutex> l(m);while(!stop){if(q.empty()){cv.wait(l);continue;}auto e=q.top();if(Clock::now()<e.at){cv.wait_until(l,e.at);continue;}q.pop();l.unlock();if(e.frame){auto ns=std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count();{std::lock_guard<std::mutex> k(mu);e.arg=make({"long","",nullptr,nullptr,ns});}dispatch(e.target,e.arg,"doFrame","(J)V");}else dispatch(e.target,e.arg,"handleMessage","(Landroid/os/Message;)Z");l.lock();}}
  void push(Event e){{std::lock_guard<std::mutex> l(m);q.push(e);}cv.notify_one();}};
 Queue& queue(){static Queue q;return q;}
 }
 extern "C" int ss_new_object(void* cls,const char* sig,va_list* args,void** out){auto c=ss_class(cls);if(std::getenv("SS_CAPTURE_STALL"))fprintf(stderr,"Event: new %s %s\n",c.c_str(),sig);std::lock_guard<std::mutex> l(mu);
+ if(c=="java/lang/String" && !strcmp(sig,"()V")){*out=jni_make_string("");return 1;}
+ if(c=="java/lang/String" && !strcmp(sig,"([BLjava/lang/String;)V")){
+  void* arr=va_arg(*args,void*);const char* enc=jni_string_utf(va_arg(*args,void*));if(!arr||!enc||strcasecmp(enc,"UTF-8"))return 0;
+  auto t=*static_cast<void***>(fake_env);int len=((int(*)(void*,void*))t[171])(fake_env,arr);if(len<0||len>(1<<20))return 0;std::string bytes(len,'\0');
+  ((void(*)(void*,void*,int,int,void*))t[200])(fake_env,arr,0,len,bytes.data());*out=jni_make_string(bytes.c_str());return 1;}
  if(c=="android/os/HandlerThread"){*out=make({"thread"});return 1;}
  if(c=="android/os/Handler"&&std::string(sig)=="(Landroid/os/Looper;Landroid/os/Handler$Callback;)V"){(void)va_arg(*args,void*);auto proxy=va_arg(*args,void*);*out=make({"handler","",proxy});return 1;}return 0;}
 int ss_message_object(void* receiver,const std::string& n,va_list* args,void** out){std::lock_guard<std::mutex> l(mu);auto o=get(receiver);
@@ -49,5 +57,5 @@ int ss_message_object(void* receiver,const std::string& n,va_list* args,void** o
  if(n=="getName" && o.type=="method"){*out=jni_make_string(o.name.c_str());return 1;}
  if(n=="getDeclaringClass" && o.type=="method"){*out=o.ref;return 1;}return 0;}
 extern "C" int ss_event_void(void* receiver,const char* name,va_list* args){std::string n=name;std::lock_guard<std::mutex> l(mu);auto o=get(receiver);if(n=="sendToTarget")fprintf(stderr,"Event: sendToTarget %s\n",o.type.c_str());if(n=="sendToTarget"&&o.type=="message"){queue().push({Clock::now(),o.ref,receiver,false});return 1;}if(n=="postFrameCallback"&&o.type=="choreographer"){queue().push({Clock::now()+std::chrono::milliseconds(16),va_arg(*args,void*),nullptr,true});return 1;}return 0;}
-extern "C" int ss_event_num(void* receiver,const char* name,long long* out){std::lock_guard<std::mutex> l(mu);auto o=get(receiver);std::string n=name;if(n=="what"&&o.type=="message"){*out=o.value;return 1;}if(n=="longValue"&&o.type=="long"){*out=o.value;return 1;}if(n=="nanoTime"){*out=std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count();return 1;}return 0;}
-void ss_events_init(){auto t=*static_cast<void***>(fake_env);t[7]=(void*)+[](void*,void* m)->void*{std::lock_guard<std::mutex> l(mu);return get(m).iface;};}
+extern "C" int ss_event_num(void* receiver,const char* name,long long* out){std::lock_guard<std::mutex> l(mu);auto o=get(receiver);std::string n=name;if(n=="what"&&o.type=="message"){fprintf(stderr,"Event: read message.what=%lld\n",o.value);*out=o.value;return 1;}if(n=="longValue"&&o.type=="long"){*out=o.value;return 1;}if(n=="nanoTime"){*out=std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count();return 1;}return 0;}
+void ss_events_init(){auto t=*static_cast<void***>(fake_env);t[24]=(void*)+[](void*,void* a,void* b)->unsigned char{return a==b;};t[7]=(void*)+[](void*,void* m)->void*{std::lock_guard<std::mutex> l(mu);return get(m).iface;};}
