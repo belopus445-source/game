@@ -22,7 +22,7 @@ FetchContent_Declare(gdnx GIT_REPOSITORY https://github.com/NaGaa95/gdash_nx GIT
 FetchContent_MakeAvailable(gdnx)
 set(gs ${gdnx_SOURCE_DIR}/source)
 target_include_directories(gd-load BEFORE PRIVATE ${bionicshim_SOURCE_DIR}/include)
-target_sources(gd-load PRIVATE play.cpp ${gs}/jni_fake.c ${gs}/paths.c ${gs}/config.c ${gs}/audio.c ${gs}/prefs.c)
+target_sources(gd-load PRIVATE ../../wallkickers/player.cpp play.cpp ${gs}/jni_fake.c ${gs}/paths.c ${gs}/config.c ${gs}/audio.c ${gs}/prefs.c)
 target_include_directories(gd-load PRIVATE ${gs} ${SDL2_INCLUDE_DIRS})
 target_link_libraries(gd-load PRIVATE ${SDL2_LIBRARIES} GLESv2)
 option(SUBWAY_MEDIA "Enable Subway Surfers NDK media backend" OFF)
