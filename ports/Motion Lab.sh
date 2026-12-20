@@ -1,0 +1,14 @@
+#!/bin/bash
+motionlab_dir="$(cd "$(dirname "$0")/motionlab" && pwd)" || exit 1
+for controlfolder in /opt/system/Tools/PortMaster /opt/tools/PortMaster /roms/ports/PortMaster /roms2/ports/PortMaster; do
+ if [[ -f "$controlfolder/control.txt" ]]; then
+  source "$controlfolder/control.txt"
+  if declare -F get_controls >/dev/null; then get_controls; fi
+  if [[ -n "$sdl_controllerconfig" ]]; then export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"; fi
+  break
+ fi
+done
+cd "$motionlab_dir" || exit 1
+exec >motionlab.log 2>&1
+[[ -x ./motionlab ]] || chmod +x ./motionlab || exit 1
+exec ./motionlab
