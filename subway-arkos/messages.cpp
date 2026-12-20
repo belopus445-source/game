@@ -25,7 +25,7 @@ void* make(Obj o){auto h=jni_make_object(o.type.c_str());objects.emplace(h,std::
 Obj get(void* h){auto it=objects.find(h);return it==objects.end()?Obj{}:it->second;}
 using Call=void*(*)(void*,void*,long long,void*,void*,void*);
 void dispatch(void* proxy,void* argument,const char* method,const char* signature){
- Obj p;void* reflected;{std::lock_guard<std::mutex> lock(mu);p=get(proxy);if(p.type!="proxy"){fprintf(stderr,"Event: missing proxy for %s\n",method);return;}fprintf(stderr,"Event: dispatch %s %s\n",ss_class(p.iface).c_str(),method);reflected=make({"method",method,p.iface});}
+ Obj p;void* reflected;{std::lock_guard<std::mutex> lock(mu);p=get(proxy);if(p.type!="proxy"){fprintf(stderr,"Event: missing proxy for %s\n",method);return;}auto t=*static_cast<void***>(fake_env); const char* owner=!strcmp(method,"doFrame")?"android/view/Choreographer$FrameCallback":"android/os/Handler$Callback";int count=((int(*)(void*,void*))t[171])(fake_env,p.ref);for(int i=0;i<count;i++){void* candidate=((void*(*)(void*,void*,int))t[173])(fake_env,p.ref,i);if(ss_class(candidate)==owner){p.iface=candidate;break;}}fprintf(stderr,"Event: dispatch %s %s\n",ss_class(p.iface).c_str(),method);reflected=make({"method",method,p.iface});}
  auto t=*static_cast<void***>(fake_env);auto id=((void*(*)(void*,void*,const char*,const char*))t[33])(fake_env,p.iface,method,signature);{std::lock_guard<std::mutex> lock(mu);objects.at(reflected).iface=id;}
  auto arr=((void*(*)(void*,int,void*,void*))t[172])(fake_env,1,nullptr,argument);
  auto invoke=(Call)ss_native("bitter/jnibridge/JNIBridge","invoke","(JLjava/lang/Class;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;");if(invoke){invoke(fake_env,nullptr,p.value,p.iface,reflected,arr);if(method==std::string("handleMessage"))fprintf(stderr,"Event: handleMessage returned\n");}
@@ -46,7 +46,7 @@ extern "C" int ss_new_object(void* cls,const char* sig,va_list* args,void** out)
  if(c=="android/os/HandlerThread"){*out=make({"thread"});return 1;}
  if(c=="android/os/Handler"&&std::string(sig)=="(Landroid/os/Looper;Landroid/os/Handler$Callback;)V"){(void)va_arg(*args,void*);auto proxy=va_arg(*args,void*);*out=make({"handler","",proxy});return 1;}return 0;}
 int ss_message_object(void* receiver,const std::string& n,va_list* args,void** out){std::lock_guard<std::mutex> l(mu);auto o=get(receiver);
- if(n=="newInterfaceProxy"&&args){long long value=va_arg(*args,long long);void* array=va_arg(*args,void*);auto t=*static_cast<void***>(fake_env);void* iface=((void*(*)(void*,void*,int))t[173])(fake_env,array,0);*out=make({"proxy","",nullptr,iface,value});return 1;}
+ if(n=="newInterfaceProxy"&&args){long long value=va_arg(*args,long long);void* array=va_arg(*args,void*);auto t=*static_cast<void***>(fake_env);void* iface=((void*(*)(void*,void*,int))t[173])(fake_env,array,0);*out=make({"proxy","",array,iface,value});return 1;}
  if(n=="getLooper"||n=="getMainLooper"){if(!mainLooper)mainLooper=make({"looper"});*out=mainLooper;return 1;}
  if(n=="obtainMessage"&&args&&o.type=="handler"){*out=make({"message","",o.ref,nullptr,va_arg(*args,int)});return 1;}
  if(n=="getInstance" && ss_class(receiver)=="android/view/Choreographer"){if(!choreographer)choreographer=make({"choreographer"});*out=choreographer;return 1;}
