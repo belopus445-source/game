@@ -6,6 +6,9 @@ static int log_write(int,const char* tag,const char* msg){return fprintf(stderr,
 static int log_vprint(int,const char* tag,const char* fmt,va_list ap){fprintf(stderr,"%s: ",tag?tag:"GD");int n=vfprintf(stderr,fmt,ap);fputc('\n',stderr);return n;}
 static int log_print(int p,const char* t,const char* f,...){va_list a;va_start(a,f);int n=log_vprint(p,t,f,a);va_end(a);return n;}
 static void log_assert(const char* test,const char* tag,const char* fmt,...){if(fmt){va_list a;va_start(a,fmt);log_vprint(7,tag,fmt,a);va_end(a);}else log_write(7,tag,test);abort();}
+template<class T> static int isnan_abi(T x){return __builtin_isnan(x);}
+template<class T> static int isinf_abi(T x){return __builtin_isinf_sign(x);}
+template<class T> static int finite_abi(T x){return __builtin_isfinite(x);}
 void init_services(){
  linker::load_library("liblog.so",{{"__android_log_print",(void*)log_print},{"__android_log_vprint",(void*)log_vprint},{"__android_log_write",(void*)log_write},{"__android_log_assert",(void*)log_assert}});
  std::unordered_map<std::string,void*> math;
@@ -13,6 +16,9 @@ void init_services(){
  // Only scalar C math functions with compatible AArch64 calling conventions.
  for(auto name:{"acos","acosh","asin","asinh","atan","atan2","atanh","cbrt","ceil","copysign","cos","cosh","erf","erfc","exp","exp2","expm1","fabs","fdim","floor","fma","fmax","fmin","fmod","frexp","hypot","ldexp","lgamma","llrint","llround","log","log10","log1p","log2","logb","lrint","lround","modf","nan","nearbyint","nextafter","pow","remainder","remquo","rint","round","scalbn","sin","sincos","sinh","sqrt","tan","tanh","tgamma","trunc"})
  for(auto suffix:{"","f","l"}){std::string s=std::string(name)+suffix;if(lib)if(void* ptr=::dlsym(lib,s.c_str()))math.emplace(s,ptr);}
+ math.emplace("__isnanf",(void*)isnan_abi<float>); math.emplace("__isnan",(void*)isnan_abi<double>);
+ math.emplace("__isinff",(void*)isinf_abi<float>); math.emplace("__isinf",(void*)isinf_abi<double>);
+ math.emplace("__isfinitef",(void*)finite_abi<float>); math.emplace("__isfinite",(void*)finite_abi<double>);
  linker::load_library("libm.so",math);
  // Android system libstdc++ is the small ABI runtime, NOT the GNU STL.
  // Do not forward STL containers, strings, or exception implementation details.
