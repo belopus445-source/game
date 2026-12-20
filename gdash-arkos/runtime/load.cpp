@@ -55,6 +55,7 @@ int main(int argc,char** argv){
     c.emplace("sigsetjmp",(void*)gd_sigsetjmp);c.emplace("siglongjmp",(void*)gd_siglongjmp);c.emplace("__signbit",(void*)gd_signbit);
     if(subway){c.emplace("sem_getvalue",(void*)::sem_getvalue);c.emplace("__umask_chk",(void*)ss_umask_chk);}
     if(subway)for(auto n:{"inotify_init","inotify_init1","inotify_add_watch","inotify_rm_watch","div","futimens","flock","lldiv","ptrace","sigaltstack","statfs","strcasestr"})if(auto fn=::dlsym(RTLD_DEFAULT,n))c.emplace(n,fn);
+    if(wall)if(auto fn=::dlsym(RTLD_DEFAULT,"__readlink_chk"))c.emplace("__readlink_chk",fn);
     gd_signals(c);
     linker::load_library("libc.so",c);
     if(subway){
@@ -87,7 +88,7 @@ int main(int argc,char** argv){
 #endif
         return ssboot?2:0;
     }
-    if(wall)return load((root/"libKumoGame.so").c_str())?0:1;
+    if(wall){std::ifstream imports(root/"imports");std::vector<void*> providers;for(auto name:{"libc.so","libm.so","liblog.so","libGLESv2.so","libdl.so"})if(auto h=linker::dlopen(name,RTLD_NOW))providers.push_back(h);std::string n;while(imports>>n){bool found=false;for(auto h:providers)if(linker::dlsym(h,n.c_str())){found=true;break;}if(!found)fprintf(stderr,"MISSING %s\n",n.c_str());}return load((root/"libKumoGame.so").c_str())?0:1;}
     auto fmod=load((root/"libfmod.so").c_str());if(!fmod)return 1;
     // Optional CI diagnostics: report the full set of unresolved strong imports,
     // not just the first failure from the Android linker.
