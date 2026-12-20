@@ -1,5 +1,7 @@
 // NDK extractor backend for offline assets. No network protocols opened here.
+#ifndef SS_MEDIA_TEST
 #include <mcpelauncher/linker.h>
+#endif
 extern "C" {
 #include <libavformat/avformat.h>
 #include <libavutil/mem.h>
@@ -60,6 +62,7 @@ ssize_t AMediaCodec_dequeueInputBuffer(void*,int64_t){return Invalid;}ssize_t AM
 uint8_t* AMediaCodec_getInputBuffer(void*,size_t,size_t*){return nullptr;}uint8_t* AMediaCodec_getOutputBuffer(void*,size_t,size_t*){return nullptr;}
 Format* AMediaCodec_getOutputFormat(void*){return nullptr;}int AMediaCodec_queueInputBuffer(void*,size_t,off_t,size_t,uint64_t,uint32_t){return Invalid;}int AMediaCodec_releaseOutputBuffer(void*,size_t,bool){return Invalid;}
 }
+#ifndef SS_MEDIA_TEST
 void ss_media(){std::unordered_map<std::string,void*> api;
  api.emplace("AMediaCodec_configure",(void*)AMediaCodec_configure);
  api.emplace("AMediaCodec_createDecoderByType",(void*)AMediaCodec_createDecoderByType);
@@ -100,5 +103,10 @@ void ss_media(){std::unordered_map<std::string,void*> api;
  api.emplace("AMediaFormat_getInt64",(void*)AMediaFormat_getInt64);
  api.emplace("AMediaFormat_getString",(void*)AMediaFormat_getString);
  api.emplace("AMediaFormat_setInt32",(void*)AMediaFormat_setInt32);
+ // NDK exposes these as addresses of const char* globals, not string data.
+ static const struct { const char* name;const char* value; } keys[]={
+ {"CHANNEL_COUNT","channel-count"},{"SAMPLE_RATE","sample-rate"},{"DURATION","durationUs"},{"MIME","mime"},{"WIDTH","width"},{"HEIGHT","height"},{"FRAME_RATE","frame-rate"},{"BIT_RATE","bitrate"},{"COLOR_FORMAT","color-format"},{"MAX_INPUT_SIZE","max-input-size"},{"ROTATION","rotation-degrees"},{"STRIDE","stride"},{"SLICE_HEIGHT","slice-height"},{"LANGUAGE","language"},{"AAC_PROFILE","aac-profile"},{"PCM_ENCODING","pcm-encoding"}};
+ for(auto& k:keys)api.emplace(std::string("AMEDIAFORMAT_KEY_")+k.name,(void*)&k.value);
  linker::load_library("libmediandk.so",api);
 }
+#endif
