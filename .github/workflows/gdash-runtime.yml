@@ -16,7 +16,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - run: apt-get update -qq && apt-get install -y --no-install-recommends git ca-certificates curl python3 clang-12 build-essential cmake ninja-build zlib1g-dev libsdl2-dev libgles2-mesa-dev libgl1-mesa-dri xvfb xauth unzip zip gdb
+      - run: apt-get update -qq && apt-get install -y --no-install-recommends git ca-certificates curl python3 clang-12 build-essential cmake ninja-build zlib1g-dev libsdl2-dev libgles2-mesa-dev libgl1-mesa-dri xvfb xauth unzip zip gdb strace
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -46,7 +46,7 @@ jobs:
           export SDL_VIDEODRIVER=x11
           for GD_ROUNDTRIP in write read; do
            export GD_ROUNDTRIP
-           timeout 90 xvfb-run -a build/runtime/gd-load --frames "$RUNNER_TEMP/game" 2>&1 | tee "$RUNNER_TEMP/frames.log" || { echo "::error::$(tail -c 1100 "$RUNNER_TEMP/frames.log" | tr '\n' ' ')"; exit 1; }
+           timeout 90 xvfb-run -a strace -f -e trace=%file -o /tmp/gd-files build/runtime/gd-load --frames "$RUNNER_TEMP/game" 2>&1 | tee "$RUNNER_TEMP/frames.log" || { echo "::notice::$(grep -Ei 'ccgamemanager|cclocallevels|/data/(data|user)' /tmp/gd-files | tail -28 | tail -c 3500 | tr '\n' ';')"; echo "::error::$(tail -c 1100 "$RUNNER_TEMP/frames.log" | tr '\n' ' ')"; exit 1; }
           done
       - if: always()
         run: test ! -f "$RUNNER_TEMP/load.log" || cat "$RUNNER_TEMP/load.log" >> "$GITHUB_STEP_SUMMARY"
