@@ -52,3 +52,19 @@ jobs:
         with:
           name: Geometry-Dash-ARM64-test
           path: Geometry-Dash-ARM64.zip
+  publish:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-gdash]')
+    needs: load
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Geometry-Dash-ARM64-test
+      - name: Publish tested wrapper only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          unzip -t Geometry-Dash-ARM64.zip
+          gh release create gd-arkos-v0.1 Geometry-Dash-ARM64.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title 'Geometry Dash — ArkOS ARM64 v0.1' --notes 'No commercial game files included. Tested with the original 2.2.145 ARM64 engine on a Linux ARM64 runner with Mesa GLES2, not on a physical R36S. Extract into ports and place the supported APK in gdash/. See gdash/README.txt.'

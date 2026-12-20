@@ -36,16 +36,23 @@ int play(void* game,void* fmod,const char* assetRoot,bool smoke){
  using Touch=void(*)(void*,void*,int,float,float,double);auto down=sym<Touch>(game,N("TouchesBegin")),up=sym<Touch>(game,N("TouchesEnd"));auto back=sym<unsigned char(*)(void*,void*,int)>(game,N("KeyDown"));
  fprintf(stderr,"Calling original nativeInit %dx%d\n",screen_width,screen_height);init(fake_env,nullptr,screen_width,screen_height);SDL_GameController* pad=nullptr;
  for(int i=0;i<SDL_NumJoysticks()&&!pad;i++)pad=SDL_GameControllerOpen(i);
+ auto move=sym<void(*)(void*,void*,void*,void*,void*,double)>(game,N("TouchesMove"));
+ const int finger=0;void* ids=jni_make_int_array(1,&finger),*xs=jni_make_float_array(1,nullptr),*ys=jni_make_float_array(1,nullptr);
  float x=screen_width*.5f,y=screen_height*.5f;bool held=false;Uint32 last=SDL_GetTicks();
  for(unsigned f=0;!quit;f++){
  SDL_Event e;while(SDL_PollEvent(&e)){if(e.type==SDL_QUIT)quit=true;if((e.type==SDL_CONTROLLERBUTTONDOWN&&e.cbutton.button==SDL_CONTROLLER_BUTTON_B)||(e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_ESCAPE))back(fake_env,nullptr,4);}
  auto btn=[&](auto b){return pad&&SDL_GameControllerGetButton(pad,b);};auto keys=SDL_GetKeyboardState(nullptr);if(btn(SDL_CONTROLLER_BUTTON_START)&&btn(SDL_CONTROLLER_BUTTON_BACK))break;
  auto axis=[&](auto a){int v=pad?SDL_GameControllerGetAxis(pad,a):0;return abs(v)>5000?v/32768.f:0.f;};Uint32 now=SDL_GetTicks();float dt=std::min(.05f,(now-last)*.001f);last=now;
- x=std::clamp(x+dt*320*(axis(SDL_CONTROLLER_AXIS_LEFTX)+btn(SDL_CONTROLLER_BUTTON_DPAD_RIGHT)-btn(SDL_CONTROLLER_BUTTON_DPAD_LEFT)+keys[SDL_SCANCODE_RIGHT]-keys[SDL_SCANCODE_LEFT]),0.f,float(screen_width-1));y=std::clamp(y+dt*320*(axis(SDL_CONTROLLER_AXIS_LEFTY)+btn(SDL_CONTROLLER_BUTTON_DPAD_DOWN)-btn(SDL_CONTROLLER_BUTTON_DPAD_UP)+keys[SDL_SCANCODE_DOWN]-keys[SDL_SCANCODE_UP]),0.f,float(screen_height-1));
+ float px=x,py=y; x=std::clamp(x+dt*320*(axis(SDL_CONTROLLER_AXIS_LEFTX)+btn(SDL_CONTROLLER_BUTTON_DPAD_RIGHT)-btn(SDL_CONTROLLER_BUTTON_DPAD_LEFT)+keys[SDL_SCANCODE_RIGHT]-keys[SDL_SCANCODE_LEFT]),0.f,float(screen_width-1));y=std::clamp(y+dt*320*(axis(SDL_CONTROLLER_AXIS_LEFTY)+btn(SDL_CONTROLLER_BUTTON_DPAD_DOWN)-btn(SDL_CONTROLLER_BUTTON_DPAD_UP)+keys[SDL_SCANCODE_DOWN]-keys[SDL_SCANCODE_UP]),0.f,float(screen_height-1));
  bool hit=btn(SDL_CONTROLLER_BUTTON_A)||keys[SDL_SCANCODE_SPACE];if(hit!=held){(hit?down:up)(fake_env,nullptr,0,x,y,now*.001);held=hit;}
+ if(hit&&(x!=px||y!=py)){jni_prim_array_fill(xs,&x,1,sizeof x);jni_prim_array_fill(ys,&y,1,sizeof y);move(fake_env,nullptr,ids,xs,ys,now*.001);}
  frame(fake_env,nullptr);
  if(smoke&&f==119){unsigned char pixels[32*32*4];glReadPixels(screen_width/2-16,screen_height/2-16,32,32,GL_RGBA,GL_UNSIGNED_BYTE,pixels);bool lit=false;for(unsigned i=0;i<sizeof pixels;i+=4)lit|=pixels[i]||pixels[i+1]||pixels[i+2];if(!lit){fprintf(stderr,"No visible centre pixels after 120 frames\n");return 1;}puts("120 original frames, nonblack readback");break;}
  if(!smoke)draw_cursor((int)x,(int)y);
  SDL_GL_SwapWindow(w);if(!smoke)SDL_Delay(1);
- }return 0;
+ }
+ if(!smoke){sym<void(*)(void*,void*)>(game,N("OnPause"))(fake_env,nullptr);
+ auto manager=sym<void*(*)()>(game,"_ZN11GameManager11sharedStateEv")();if(manager){sym<void(*)(void*)>(game,"_ZN11GameManager11doQuickSaveEv")(manager);
+ auto wait=(void(*)(void*,double))linker::dlsym(game,"_ZN8GManager11waitForSaveEd");if(wait)wait(manager,30.0);}}
+ if(pad)SDL_GameControllerClose(pad);return 0;
 }
